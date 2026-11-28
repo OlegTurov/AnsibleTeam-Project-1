@@ -14,4 +14,5 @@ public class SessionTracker {
     Map<String, Integer> order = new HashMap<>();
     ChatState state = ChatState.MENU;
     String lastProduct;
+    int menuId;
 }

@@ -18,6 +18,7 @@ import org.telegram.telegrambots.meta.api.methods.updatingmessages.DeleteMessage
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Update;
+import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
@@ -78,6 +79,7 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                         .text("Use the new Menu. Choose the option:")
                         .replyMarkup(keyboardFormatter.createMainKeyboard())
                         .build();
+                Message message = telegramClient.execute(sendMessage);
 
                 int messageId;
                 if (isCallback) {
@@ -86,13 +88,14 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                     messageId = update.getMessage().getMessageId();
                 }
 
+                sessionTracker.setMenuId(message.getMessageId());
+
                 DeleteMessage deleteMessage = DeleteMessage.builder()
                         .messageId(messageId)
                         .chatId(chatId)
                         .build();
 
                 telegramClient.execute(deleteMessage);
-                telegramClient.execute(sendMessage);
             }
         } catch (TelegramApiException e) {
                 e.printStackTrace();
@@ -177,14 +180,14 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                     editMessage = EditMessageText.builder()
                             .chatId(chatId)
                             .messageId(messageId)
-                            .text("Added %s %d Choose pizza:".formatted(session.getLastProduct(), quantity))
+                            .text("Added %s %d. Choose pizza:".formatted(session.getLastProduct(), quantity))
                             .replyMarkup(keyboardFormatter.createMenuKeyboard(dbService.getMenu()))
                             .build();
 
                 } else if (callbackData.startsWith("PRODUCT_")) {
                     String productName = callbackData.substring("PRODUCT_".length());
 
-                    session.getOrder().putIfAbsent(productName, 0);
+                    session.getOrder().put(productName, 0);
                     session.setLastProduct(productName);
                     session.setState(ChatState.QUANTITY);
 
@@ -208,40 +211,40 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
 
         SessionTracker sessionTracker = sessions.get(chatId);
         if (ChatState.QUANTITY.equals(sessionTracker.getState())) {
-            int messageId = update.getMessage().getMessageId();
+            int messageId = sessionTracker.getMenuId();
             try {
                 int quantity = Integer.parseInt(text);
                 if (0 < quantity && quantity < 21) {
-                    sessionTracker.getOrder().replace(sessionTracker.getLastProduct(), quantity);
-                    sessionTracker.setState(ChatState.MENU);
+                    sessionTracker.getOrder().put(sessionTracker.getLastProduct(), quantity);
                     EditMessageText editMessage = EditMessageText.builder()
                             .chatId(chatId)
-                            .messageId(messageId - 1)
-                            .text("Choose the pizza:")
+                            .messageId(messageId)
+                            .text("Added %s %d. Choose pizza:".formatted(sessionTracker.getLastProduct(), quantity))
                             .replyMarkup(keyboardFormatter.createMenuKeyboard(dbService.getMenu()))
                             .build();
 
                     DeleteMessage deleteMessage = DeleteMessage.builder()
-                            .messageId(messageId)
+                            .messageId(update.getMessage().getMessageId())
                             .chatId(chatId)
                             .build();
-
-                    telegramClient.execute(deleteMessage);
-
+                    logger.info("Menu ID: {}", update.getMessage().getMessageId() - 1);
+                    logger.info("User message ID: {}", update.getMessage().getMessageId());
                     telegramClient.execute(editMessage);
+                    telegramClient.execute(deleteMessage);
+                    sessionTracker.setState(ChatState.MENU);
                 } else {
                     throw new NumberFormatException();
                 }
             } catch (NumberFormatException exception) {
                 EditMessageText editMessage = EditMessageText.builder()
                         .chatId(chatId)
-                        .messageId(messageId - 1)
+                        .messageId(messageId)
                         .text("Bad Number. Choose quantity or type number 1 to 20:")
                         .replyMarkup(keyboardFormatter.createQuantity())
                         .build();
 
                 DeleteMessage deleteMessage = DeleteMessage.builder()
-                        .messageId(messageId)
+                        .messageId(update.getMessage().getMessageId())
                         .chatId(chatId)
                         .build();
 

@@ -1,0 +1,10 @@
+name: fastorder
+
+services:
+  core:
+    build:
+      context: .
+      dockerfile: docker/core/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8081:8080"

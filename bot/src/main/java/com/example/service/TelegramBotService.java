@@ -2,18 +2,17 @@ package com.example.service;
 
 import com.example.config.BotConfig;
 import com.example.exception.NotQuantityMessageException;
-import com.example.response.MenuResponse;
+import com.example.messages.ResponseMessage;
 import com.example.statehandler.ChatState;
 import com.example.statehandler.SessionTracker;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
 import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
-import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.DeleteMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
@@ -27,6 +26,7 @@ import java.util.Map;
 
 @Service
 @Log4j2
+@RequiredArgsConstructor
 public class TelegramBotService implements SpringLongPollingBot, LongPollingSingleThreadUpdateConsumer {
 
     private final BotConfig botConfig;
@@ -34,14 +34,8 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
     private final TelegramClient telegramClient;
     private final Logger logger = LoggerFactory.getLogger(TelegramBotService.class);
     private final Map<Long, SessionTracker> sessions = new HashMap<>();
-    private final DatabaseService dbService;
+    private final BotAnswerService botAnswerService;
 
-    public TelegramBotService(BotConfig botConfig, KeyboardFormatter keyboardFormatter, DatabaseService dbService) {
-        this.botConfig = botConfig;
-        this.telegramClient = new OkHttpTelegramClient(botConfig.token());
-        this.keyboardFormatter = keyboardFormatter;
-        this.dbService = dbService;
-    }
 
     @Override
     public String getBotToken() {
@@ -67,19 +61,15 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
             }
             if (sessions.containsKey(chatId)) {
                     if (update.hasMessage() && update.getMessage().hasText()) {
-                        processMessage(update);
+                        processMessage(update, chatId);
                     } else if (update.hasCallbackQuery()) {
-                        processCallback(update);
+                        processCallback(update, chatId);
                     }
             } else {
                 SessionTracker sessionTracker = new SessionTracker();
                 sessions.put(chatId, sessionTracker);
-                SendMessage sendMessage = SendMessage.builder()
-                        .chatId(chatId)
-                        .text("Use the new Menu. Choose the option:")
-                        .replyMarkup(keyboardFormatter.createMainKeyboard())
-                        .build();
-                Message message = telegramClient.execute(sendMessage);
+
+                Message message = botAnswerService.createAndGetNewMenu(chatId);
 
                 int messageId;
                 if (isCallback) {
@@ -90,68 +80,35 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
 
                 sessionTracker.setMenuId(message.getMessageId());
 
-                DeleteMessage deleteMessage = DeleteMessage.builder()
-                        .messageId(messageId)
-                        .chatId(chatId)
-                        .build();
-
-                telegramClient.execute(deleteMessage);
+                botAnswerService.deletePreviousMessage(chatId, messageId);
             }
         } catch (TelegramApiException e) {
-                e.printStackTrace();
-            } catch (NotQuantityMessageException e) {
-                log.info("User wrote bad message");
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+            logger.warn(e.getMessage());
+        } catch (NotQuantityMessageException e) {
+            logger.info("User wrote bad message");
+        } catch (Exception e) {
+            logger.error(e.getMessage());
+        }
 
     }
 
-    private void processCallback(Update update) throws TelegramApiException {
+    private void processCallback(Update update, Long chatId) throws TelegramApiException {
         CallbackQuery callbackQuery = update.getCallbackQuery();
         String callbackData = callbackQuery.getData();
-        String callbackQueryId = callbackQuery.getId();
-        logger.info("User {} pressed {}", callbackQueryId, callbackData);
-        Long chatId = callbackQuery.getMessage().getChatId();
-        Integer messageId = callbackQuery.getMessage().getMessageId();
+        logger.info("User {} pressed {}", chatId, callbackData);
+        int messageId = callbackQuery.getMessage().getMessageId();
         EditMessageText editMessage = null;
         switch (callbackData) {
-            case "MENU" -> {
-                MenuResponse menu = dbService.getMenu();
-
-                editMessage = EditMessageText.builder()
-                        .chatId(chatId)
-                        .messageId(messageId)
-                        .text("Choose pizza:")
-                        .replyMarkup(keyboardFormatter.createMenuKeyboard(menu))
-                        .build();
+            case "MENU", "MAIN-EXIT" -> {
+                botAnswerService.createMenu(chatId, messageId);
             }
 
             case "ORDER" -> {
-                editMessage = EditMessageText.builder()
-                        .chatId(chatId)
-                        .messageId(messageId)
-                        .text("Your order:")
-                        .replyMarkup(keyboardFormatter.createOrderKeyboard())
-                        .build();
-            }
-
-            case "MAIN-EXIT" -> {
-                editMessage = EditMessageText.builder()
-                        .chatId(chatId)
-                        .messageId(messageId)
-                        .text("Choose the option:")
-                        .replyMarkup(keyboardFormatter.createMainKeyboard())
-                        .build();
+                botAnswerService.createOrder(chatId, messageId);
             }
 
             case "CHECK" -> {
-                editMessage = EditMessageText.builder()
-                        .chatId(chatId)
-                        .messageId(messageId)
-                        .text(keyboardFormatter.printCurrentOrder(sessions.get(chatId)))
-                        .replyMarkup(keyboardFormatter.createOrderKeyboard())
-                        .build();
+                botAnswerService.createOrderList(chatId, messageId, sessions.get(chatId).getOrder());
             }
 
             case "CLEAR" -> {
@@ -159,17 +116,13 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                 editMessage = EditMessageText.builder()
                         .chatId(chatId)
                         .messageId(messageId)
-                        .text("Order cleared. Choose the option:")
+                        .text(ResponseMessage.CLEAR_ORDER_MESSAGE.getMessage())
                         .replyMarkup(keyboardFormatter.createOrderKeyboard())
                         .build();
             }
 
             default -> {
                 SessionTracker session = sessions.get(chatId);
-
-                if (session == null) {
-                    break;
-                }
 
                 if (ChatState.QUANTITY.equals(session.getState())) {
                     int quantity = Integer.parseInt(callbackData);
@@ -180,7 +133,8 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                     editMessage = EditMessageText.builder()
                             .chatId(chatId)
                             .messageId(messageId)
-                            .text("Added %s %d. Choose pizza:".formatted(session.getLastProduct(), quantity))
+                            .text(ResponseMessage.ADDED_PIZZA_MESSAGE.getMessage()
+                                    .formatted(session.getLastProduct(), quantity))
                             .replyMarkup(keyboardFormatter.createMenuKeyboard(dbService.getMenu()))
                             .build();
 
@@ -194,18 +148,16 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                     editMessage = EditMessageText.builder()
                             .chatId(chatId)
                             .messageId(messageId)
-                            .text("Choose quantity or type number 1 to 20:")
-                            .replyMarkup(keyboardFormatter.createQuantity())
+                            .text(ResponseMessage.QUANTITY_MESSAGE.getMessage())
+                            .replyMarkup(keyboardFormatter.createQuantityKeyboard())
                             .build();
                 }
             }
         }
-        telegramClient.execute(editMessage);
 
     }
 
-    private void processMessage(Update update) throws TelegramApiException, NotQuantityMessageException {
-        Long chatId = update.getMessage().getChatId();
+    private void processMessage(Update update, Long chatId) throws TelegramApiException, NotQuantityMessageException {
         String text = update.getMessage().getText();
         logger.info("User {} writes {}", chatId, text);
 
@@ -219,7 +171,7 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                     EditMessageText editMessage = EditMessageText.builder()
                             .chatId(chatId)
                             .messageId(messageId)
-                            .text("Added %s %d. Choose pizza:".formatted(sessionTracker.getLastProduct(), quantity))
+                            .text(ResponseMessage.ADDED_PIZZA_MESSAGE.getMessage().formatted(sessionTracker.getLastProduct(), quantity))
                             .replyMarkup(keyboardFormatter.createMenuKeyboard(dbService.getMenu()))
                             .build();
 
@@ -239,8 +191,8 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                 EditMessageText editMessage = EditMessageText.builder()
                         .chatId(chatId)
                         .messageId(messageId)
-                        .text("Bad Number. Choose quantity or type number 1 to 20:")
-                        .replyMarkup(keyboardFormatter.createQuantity())
+                        .text(ResponseMessage.BAD_QUANTITY_MESSAGE.getMessage())
+                        .replyMarkup(keyboardFormatter.createQuantityKeyboard())
                         .build();
 
                 DeleteMessage deleteMessage = DeleteMessage.builder()

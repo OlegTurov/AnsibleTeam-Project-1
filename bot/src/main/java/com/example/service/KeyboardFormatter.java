@@ -45,8 +45,8 @@ public class KeyboardFormatter {
             for (int j = 0; j < 3; j++) {
 
                 InlineKeyboardButton product = InlineKeyboardButton.builder()
-                        .text("%s : %d".formatted(position.get(i).name(), position.get(i).price()))
-                        .callbackData("%s_%s".formatted("PRODUCT", position.get(i).name()))
+                        .text("%s : %d".formatted(position.get(i + j).name(), position.get(i + j).price()))
+                        .callbackData("%s_%s".formatted("PRODUCT", position.get(i + j).name()))
                         .build();
                 row.add(product);
 
@@ -100,7 +100,7 @@ public class KeyboardFormatter {
         return InlineKeyboardMarkup.builder().keyboard(List.of(row1, row2)).build();
     }
 
-    public InlineKeyboardMarkup createQuantity() {
+    public InlineKeyboardMarkup createQuantityKeyboard() {
         InlineKeyboardButton payment = InlineKeyboardButton.builder()
                 .text("1")
                 .callbackData("1")
@@ -132,8 +132,7 @@ public class KeyboardFormatter {
         return InlineKeyboardMarkup.builder().keyboard(List.of(row1, row2)).build();
     }
 
-    public String printCurrentOrder(SessionTracker sessionTracker) {
-        Map<String, Integer> positions = sessionTracker.getOrder();
+    public String printCurrentOrder(Map<String, Integer> positions) {
         String order = "";
         for (Map.Entry<String, Integer> entry : positions.entrySet()) {
             order += entry.getKey() + ": " + entry.getValue() + "\n";

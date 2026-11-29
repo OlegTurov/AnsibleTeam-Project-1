@@ -2,8 +2,9 @@ package main
 
 import (
 	"log/slog"
-	"net/http"
 	"os"
+
+	"fastorder/controller"
 
 	"github.com/gin-gonic/gin"
 )
@@ -15,9 +16,14 @@ func main() {
 	}
 
 	r := gin.Default()
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
-	})
+	registerRoutes(
+		r,
+		controller.NewMenuController(),
+		controller.NewAddressController(),
+		controller.NewOrderController(),
+		controller.NewReportController(),
+		controller.NewPaymentController(),
+	)
 
 	if err := r.Run(":" + port); err != nil {
 		slog.Error("server failed", "error", err)

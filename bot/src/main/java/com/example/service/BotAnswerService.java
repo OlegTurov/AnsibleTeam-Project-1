@@ -158,4 +158,24 @@ public class BotAnswerService {
                 .build();
         telegramClient.execute(editMessage);
     }
+
+    public void createPaymentMenu(Long chatId, int messageId, String link, boolean fail) {
+        String message;
+        if (fail) {
+            message = ResponseMessage.PAYMENT_FAILED_MESSAGE.getMessage();
+        } else {
+            message = ResponseMessage.PAYMENT_SUCCESS_MESSAGE.getMessage().formatted(link);
+        }
+        EditMessageText editMessage = EditMessageText.builder()
+                .chatId(chatId)
+                .messageId(messageId)
+                .text(message)
+                .replyMarkup(formatter.createOrderKeyboard())
+                .build();
+        try {
+            telegramClient.execute(editMessage);
+        } catch (TelegramApiException e) {
+            logger.error("Cannot update message after fail");
+        }
+    }
 }

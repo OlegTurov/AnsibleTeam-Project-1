@@ -44,7 +44,7 @@ public class KeyboardFormatter {
             for (int j = i; j < Math.min(i + 2, position.size()); j++) {
                 InlineKeyboardButton product = InlineKeyboardButton.builder()
                         .text("%s | %d ₽".formatted(position.get(j).name(), position.get(j).price()))
-                        .callbackData("PRODUCT_%s".formatted(position.get(j).name()))
+                        .callbackData("PRODUCT_%s_%d".formatted(position.get(j).name(), position.get(j).id()))
                         .build();
 
                 row.add(product);

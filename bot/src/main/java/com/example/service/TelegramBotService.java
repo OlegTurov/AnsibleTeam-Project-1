@@ -1,8 +1,10 @@
 package com.example.service;
 
+import com.example.mapper.OrderMapper;
 import com.example.config.BotConfig;
-import com.example.exception.DeletingOrderException;
 import com.example.exception.NotQuantityMessageException;
+import com.example.request.OrderRequest;
+import com.example.response.OrderResponse;
 import com.example.statehandler.ChatState;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
@@ -13,13 +15,13 @@ import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
 import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
+import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
-import org.telegram.telegrambots.meta.generics.TelegramClient;
+import reactor.core.publisher.Mono;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -33,7 +35,7 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
     private final Logger logger = LoggerFactory.getLogger(TelegramBotService.class);
     private final Map<Long, SessionTracker> sessions = new ConcurrentHashMap<>();
     private final BotAnswerService botAnswerService;
-
+    private final OrderMapper orderMapper;
 
     @Override
     public String getBotToken() {
@@ -114,13 +116,13 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
             }
 
             case "CLEAR" -> {
-                if (ChatState.PAYMENTLINK.equals(sessions.get(chatId).getState())) {
-
+                SessionTracker session = sessions.get(chatId);
+                if (ChatState.PAYMENTLINK.equals(session.getState())) {
                     databaseService.cancelOrder(chatId)
                             .doOnSuccess(unused -> {
-                                sessions.get(chatId).getOrder().clear();
+                                session.getOrder().clear();
                                 botAnswerService.createCancelOrder(chatId, messageId, false);
-                                sessions.get(chatId).setState(ChatState.MENU);
+                                session.setState(ChatState.MENU);
                             })
                             .doOnError(error -> {
                                 logger.error("Deleting order {} failed", chatId);
@@ -129,12 +131,26 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                             .subscribe();
 
                 } else {
-                    sessions.get(chatId).getOrder().clear();
+                    session.getOrder().clear();
                     botAnswerService.createClearedOrder(chatId, messageId);
                 }
             }
 
             case "PAYMENT" -> {
+                //TODO: доделать выбор ресторана
+                OrderRequest orderRequest = orderMapper.toRequest(10,
+                        sessions.get(chatId), databaseService.getMenu());
+                databaseService.sendOrder(orderRequest)
+                        .subscribe(
+                                url -> {
+                                    botAnswerService.createPaymentMenu(chatId, messageId, url.link(), false);
+                                },
+                                error -> {
+                                    botAnswerService.createPaymentMenu(chatId, messageId, "", true);
+                                    logger.error("Failed to send order");
+                                }
+                        );
+
             }
 
             default -> {

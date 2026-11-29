@@ -2,7 +2,6 @@ package com.example.service;
 
 import com.example.response.MenuResponse;
 import com.example.response.PositionResponse;
-import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
@@ -39,20 +38,19 @@ public class KeyboardFormatter {
 
         List<PositionResponse> position = menu.products();
         List<InlineKeyboardRow> rows = new ArrayList<>();
-        int i = 0;
-        while (i < position.size()) {
+        for (int i = 0; i < position.size(); i += 2) {
             InlineKeyboardRow row = new InlineKeyboardRow();
-            for (int j = 0; j < 3; j++) {
 
+            for (int j = i; j < Math.min(i + 2, position.size()); j++) {
                 InlineKeyboardButton product = InlineKeyboardButton.builder()
-                        .text("%s : %d".formatted(position.get(i + j).name(), position.get(i + j).price()))
-                        .callbackData("%s_%s".formatted("PRODUCT", position.get(i + j).name()))
+                        .text("%s | %d ₽".formatted(position.get(j).name(), position.get(j).price()))
+                        .callbackData("PRODUCT_%s".formatted(position.get(j).name()))
                         .build();
-                row.add(product);
 
+                row.add(product);
             }
+
             rows.add(row);
-            i += 3;
         }
 
         InlineKeyboardRow row = new InlineKeyboardRow();
@@ -62,7 +60,6 @@ public class KeyboardFormatter {
                 .callbackData("MAIN-EXIT")
                 .build();
         row.add(exit);
-
         rows.add(row);
 
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
@@ -101,35 +98,43 @@ public class KeyboardFormatter {
     }
 
     public InlineKeyboardMarkup createQuantityKeyboard() {
-        InlineKeyboardButton payment = InlineKeyboardButton.builder()
+        InlineKeyboardButton one = InlineKeyboardButton.builder()
                 .text("1")
                 .callbackData("1")
                 .build();
 
-        InlineKeyboardButton clear = InlineKeyboardButton.builder()
+        InlineKeyboardButton two = InlineKeyboardButton.builder()
                 .text("2")
                 .callbackData("2")
                 .build();
 
-        InlineKeyboardButton check = InlineKeyboardButton.builder()
+        InlineKeyboardButton three = InlineKeyboardButton.builder()
                 .text("3")
                 .callbackData("3")
                 .build();
 
-        InlineKeyboardButton exit = InlineKeyboardButton.builder()
+        InlineKeyboardButton four = InlineKeyboardButton.builder()
                 .text("4")
                 .callbackData("4")
                 .build();
 
+        InlineKeyboardButton exit = InlineKeyboardButton.builder()
+                .text("Exit")
+                .callbackData("MENU-EXIT")
+                .build();
+
         InlineKeyboardRow row1 = new InlineKeyboardRow();
-        row1.add(payment);
-        row1.add(check);
+        row1.add(one);
+        row1.add(three);
 
         InlineKeyboardRow row2 = new InlineKeyboardRow();
-        row2.add(clear);
-        row2.add(exit);
+        row2.add(two);
+        row2.add(four);
 
-        return InlineKeyboardMarkup.builder().keyboard(List.of(row1, row2)).build();
+        InlineKeyboardRow row3 = new InlineKeyboardRow();
+        row3.add(exit);
+
+        return InlineKeyboardMarkup.builder().keyboard(List.of(row1, row2, row3)).build();
     }
 
     public String printCurrentOrder(Map<String, Integer> positions) {

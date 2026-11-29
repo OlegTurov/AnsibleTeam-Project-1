@@ -2,7 +2,6 @@ package com.example.service;
 
 import com.example.config.BotConfig;
 import com.example.exception.NotQuantityMessageException;
-import com.example.messages.ResponseMessage;
 import com.example.statehandler.ChatState;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
@@ -13,8 +12,6 @@ import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
 import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
-import org.telegram.telegrambots.meta.api.methods.updatingmessages.DeleteMessage;
-import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
@@ -69,7 +66,7 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                 SessionTracker sessionTracker = new SessionTracker();
                 sessions.put(chatId, sessionTracker);
 
-                Message message = botAnswerService.createAndGetNewMenu(chatId);
+                Message message = botAnswerService.createAndGetNewMain(chatId);
 
                 int messageId;
                 if (isCallback) {
@@ -80,7 +77,7 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
 
                 sessionTracker.setMenuId(message.getMessageId());
 
-                botAnswerService.deletePreviousMessage(chatId, messageId);
+                botAnswerService.deleteMessage(chatId, messageId);
             }
         } catch (TelegramApiException e) {
             logger.warn(e.getMessage());
@@ -97,10 +94,14 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
         String callbackData = callbackQuery.getData();
         logger.info("User {} pressed {}", chatId, callbackData);
         int messageId = callbackQuery.getMessage().getMessageId();
-        EditMessageText editMessage = null;
         switch (callbackData) {
-            case "MENU", "MAIN-EXIT" -> {
-                botAnswerService.createMenu(chatId, messageId);
+            case "MENU", "MENU-EXIT" -> {
+                botAnswerService.createMenu(chatId, messageId, sessions.get(chatId).getOrder());
+                sessions.get(chatId).setState(ChatState.MENU);
+            }
+
+            case "MAIN-EXIT" -> {
+                botAnswerService.createMain(chatId, messageId);
             }
 
             case "ORDER" -> {
@@ -112,13 +113,8 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
             }
 
             case "CLEAR" -> {
-                // Очистка заказа
-                editMessage = EditMessageText.builder()
-                        .chatId(chatId)
-                        .messageId(messageId)
-                        .text(ResponseMessage.CLEAR_ORDER_MESSAGE.getMessage())
-                        .replyMarkup(keyboardFormatter.createOrderKeyboard())
-                        .build();
+
+                botAnswerService.createClearedOrder(chatId, messageId);
             }
 
             default -> {
@@ -126,18 +122,12 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
 
                 if (ChatState.QUANTITY.equals(session.getState())) {
                     int quantity = Integer.parseInt(callbackData);
+                    String lastProduct = session.getLastProduct();
+                    session.getOrder().put(lastProduct, quantity);
 
-                    session.getOrder().put(session.getLastProduct(), quantity);
+                    botAnswerService.createAddedPizzaMenu(chatId, messageId, quantity, session);
+
                     session.setState(ChatState.MENU);
-
-                    editMessage = EditMessageText.builder()
-                            .chatId(chatId)
-                            .messageId(messageId)
-                            .text(ResponseMessage.ADDED_PIZZA_MESSAGE.getMessage()
-                                    .formatted(session.getLastProduct(), quantity))
-                            .replyMarkup(keyboardFormatter.createMenuKeyboard(dbService.getMenu()))
-                            .build();
-
                 } else if (callbackData.startsWith("PRODUCT_")) {
                     String productName = callbackData.substring("PRODUCT_".length());
 
@@ -145,12 +135,7 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                     session.setLastProduct(productName);
                     session.setState(ChatState.QUANTITY);
 
-                    editMessage = EditMessageText.builder()
-                            .chatId(chatId)
-                            .messageId(messageId)
-                            .text(ResponseMessage.QUANTITY_MESSAGE.getMessage())
-                            .replyMarkup(keyboardFormatter.createQuantityKeyboard())
-                            .build();
+                    botAnswerService.createQuantityMenu(chatId, messageId);
                 }
             }
         }
@@ -161,55 +146,31 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
         String text = update.getMessage().getText();
         logger.info("User {} writes {}", chatId, text);
 
-        SessionTracker sessionTracker = sessions.get(chatId);
-        if (ChatState.QUANTITY.equals(sessionTracker.getState())) {
-            int messageId = sessionTracker.getMenuId();
+        SessionTracker session = sessions.get(chatId);
+        if (ChatState.QUANTITY.equals(session.getState())) {
+            int messageId = session.getMenuId();
             try {
                 int quantity = Integer.parseInt(text);
-                if (0 < quantity && quantity < 21) {
-                    sessionTracker.getOrder().put(sessionTracker.getLastProduct(), quantity);
-                    EditMessageText editMessage = EditMessageText.builder()
-                            .chatId(chatId)
-                            .messageId(messageId)
-                            .text(ResponseMessage.ADDED_PIZZA_MESSAGE.getMessage().formatted(sessionTracker.getLastProduct(), quantity))
-                            .replyMarkup(keyboardFormatter.createMenuKeyboard(dbService.getMenu()))
-                            .build();
+                if (-1 < quantity && quantity < 21) {
 
-                    DeleteMessage deleteMessage = DeleteMessage.builder()
-                            .messageId(update.getMessage().getMessageId())
-                            .chatId(chatId)
-                            .build();
-                    logger.info("Menu ID: {}", update.getMessage().getMessageId() - 1);
-                    logger.info("User message ID: {}", update.getMessage().getMessageId());
-                    telegramClient.execute(editMessage);
-                    telegramClient.execute(deleteMessage);
-                    sessionTracker.setState(ChatState.MENU);
+                    botAnswerService.deleteMessage(chatId, update.getMessage().getMessageId());
+                    if (quantity != 0) {
+                        session.getOrder().put(session.getLastProduct(), quantity);
+                        botAnswerService.createAddedPizzaMenu(chatId, messageId, quantity, session);
+                    } else {
+                        session.getOrder().remove(session.getLastProduct());
+                        botAnswerService.createDeletedPizzaMenu(chatId, messageId, session);
+                    }
+                    session.setState(ChatState.MENU);
                 } else {
                     throw new NumberFormatException();
                 }
             } catch (NumberFormatException exception) {
-                EditMessageText editMessage = EditMessageText.builder()
-                        .chatId(chatId)
-                        .messageId(messageId)
-                        .text(ResponseMessage.BAD_QUANTITY_MESSAGE.getMessage())
-                        .replyMarkup(keyboardFormatter.createQuantityKeyboard())
-                        .build();
-
-                DeleteMessage deleteMessage = DeleteMessage.builder()
-                        .messageId(update.getMessage().getMessageId())
-                        .chatId(chatId)
-                        .build();
-
-                telegramClient.execute(deleteMessage);
-
-                telegramClient.execute(editMessage);
+                botAnswerService.createBadQuantityMenu(chatId, messageId);
+                botAnswerService.deleteMessage(chatId, update.getMessage().getMessageId());
             }
         } else {
-            DeleteMessage deleteMessage = DeleteMessage.builder()
-                    .messageId(update.getMessage().getMessageId())
-                    .chatId(chatId)
-                    .build();
-            telegramClient.execute(deleteMessage);
+            botAnswerService.deleteMessage(chatId, update.getMessage().getMessageId());
             throw new NotQuantityMessageException();
         }
     }

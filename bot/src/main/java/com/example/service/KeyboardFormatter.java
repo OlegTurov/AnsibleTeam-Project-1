@@ -2,6 +2,8 @@ package com.example.service;
 
 import com.example.response.MenuResponse;
 import com.example.response.PositionResponse;
+import com.example.response.RestaurantResponse;
+import com.example.response.RestaurantsResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
@@ -65,6 +67,37 @@ public class KeyboardFormatter {
         return InlineKeyboardMarkup.builder().keyboard(rows).build();
     }
 
+    public InlineKeyboardMarkup createRestaurantsKeyboard(RestaurantsResponse list) {
+
+        List<RestaurantResponse> position = list.restaurants();
+        List<InlineKeyboardRow> rows = new ArrayList<>();
+        for (int i = 0; i < position.size(); i += 2) {
+            InlineKeyboardRow row = new InlineKeyboardRow();
+
+            for (int j = i; j < Math.min(i + 2, position.size()); j++) {
+                InlineKeyboardButton product = InlineKeyboardButton.builder()
+                        .text(position.get(j).address())
+                        .callbackData("ADDRESS_%s_%d".formatted(position.get(j).address(), position.get(j).id()))
+                        .build();
+
+                row.add(product);
+            }
+
+            rows.add(row);
+        }
+
+        InlineKeyboardRow row = new InlineKeyboardRow();
+
+        InlineKeyboardButton exit = InlineKeyboardButton.builder()
+                .text("Exit")
+                .callbackData("ORDER-EXIT")
+                .build();
+        row.add(exit);
+        rows.add(row);
+
+        return InlineKeyboardMarkup.builder().keyboard(rows).build();
+    }
+
     public InlineKeyboardMarkup createOrderKeyboard() {
         InlineKeyboardButton payment = InlineKeyboardButton.builder()
                 .text("Pay")
@@ -77,8 +110,8 @@ public class KeyboardFormatter {
                 .build();
 
         InlineKeyboardButton check = InlineKeyboardButton.builder()
-                .text("Check")
-                .callbackData("CHECK")
+                .text("Restaurants")
+                .callbackData("RESTAURANTS")
                 .build();
 
         InlineKeyboardButton exit = InlineKeyboardButton.builder()
@@ -140,7 +173,7 @@ public class KeyboardFormatter {
     public String printCurrentOrder(Map<String, Integer> positions) {
         String order = "";
         for (Map.Entry<String, Integer> entry : positions.entrySet()) {
-            order += entry.getKey() + ": " + entry.getValue() + "\n";
+            order += entry.getKey().split("_")[0] + ": " + entry.getValue() + "\n";
         }
         if (order.isBlank()) {
             order = "Your order is empty";

@@ -2,6 +2,7 @@ package com.example.service;
 
 import com.example.messages.ResponseMessage;
 import com.example.response.MenuResponse;
+import com.example.response.RestaurantsResponse;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -65,22 +66,40 @@ public class BotAnswerService {
         telegramClient.execute(deleteMessage);
     }
 
-    public void createOrder(Long chatId, int messageId) throws TelegramApiException {
+    public void createOrder(Long chatId, int messageId, Map<String, Integer> positions) throws TelegramApiException {
         EditMessageText editMessage = EditMessageText.builder()
                 .chatId(chatId)
                 .messageId(messageId)
-                .text(ResponseMessage.ORDER_MESSAGE.getMessage())
+                .text(ResponseMessage.ORDER_MESSAGE.getMessage().formatted(formatter.printCurrentOrder(positions)))
                 .replyMarkup(formatter.createOrderKeyboard())
                 .build();
         telegramClient.execute(editMessage);
     }
 
-    public void createOrderList(Long chatId, int messageId, Map<String, Integer> order) throws TelegramApiException {
+
+    public void createRestaurantNotChose(Long chatId, int messageId) throws TelegramApiException {
         EditMessageText editMessage = EditMessageText.builder()
                 .chatId(chatId)
                 .messageId(messageId)
-                .text(formatter.printCurrentOrder(order))
+                .text(ResponseMessage.RESTAURANT_NOT_CHOSE_MESSAGE.getMessage())
                 .replyMarkup(formatter.createOrderKeyboard())
+                .build();
+        telegramClient.execute(editMessage);
+    }
+
+    public void createRestaurantsList(Long chatId, int messageId, String address) throws TelegramApiException {
+        RestaurantsResponse restaurantsResponse = databaseService.getRestaurants();
+        String message;
+        if (address == null) {
+            message = ResponseMessage.RESTAURANT_NOT_CHOSE_MESSAGE.getMessage();
+        } else {
+            message = "You chose %s.".formatted(address.split("_")[0]);
+        }
+        EditMessageText editMessage = EditMessageText.builder()
+                .chatId(chatId)
+                .messageId(messageId)
+                .text(message)
+                .replyMarkup(formatter.createRestaurantsKeyboard(restaurantsResponse))
                 .build();
         telegramClient.execute(editMessage);
     }
@@ -121,7 +140,8 @@ public class BotAnswerService {
                 .chatId(chatId)
                 .messageId(messageId)
                 .text(ResponseMessage.ADDED_PIZZA_MESSAGE.getMessage()
-                        .formatted(session.getLastProduct(), quantity, formatter.printCurrentOrder(session.getOrder())))
+                        .formatted(session.getLastProduct().split("_")[0], quantity,
+                                formatter.printCurrentOrder(session.getOrder())))
                 .replyMarkup(formatter.createMenuKeyboard(databaseService.getMenu()))
                 .build();
         telegramClient.execute(editMessage);

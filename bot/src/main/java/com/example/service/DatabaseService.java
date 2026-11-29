@@ -2,19 +2,13 @@ package com.example.service;
 
 import com.example.exception.DeletingOrderException;
 import com.example.request.OrderRequest;
-import com.example.request.PositionRequest;
-import com.example.response.MenuResponse;
-import com.example.response.OrderResponse;
-import com.example.response.PositionResponse;
-import com.example.statehandler.SessionTracker;
+import com.example.response.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +25,14 @@ public class DatabaseService {
                 ));
     }
 
+    public RestaurantsResponse getRestaurants() {
+        return new RestaurantsResponse(List.of(
+                new RestaurantResponse(1, "Kazan"),
+                new RestaurantResponse(2, "Moscow"),
+                new RestaurantResponse(3, "SPB")
+        ));
+    }
+
     public Mono<Void> cancelOrder(Long chatId) {
         return client.delete()
                 .uri("/orders?chat_id={id}", chatId)
@@ -45,12 +47,12 @@ public class DatabaseService {
                 .bodyToMono(Void.class);
     }
 
-    public Mono<OrderResponse> sendOrder(OrderRequest orderRequest) {
+    public Mono<PaymentResponse> sendOrder(OrderRequest orderRequest) {
         return client
                 .post()
                 .uri("/orders")
                 .bodyValue(orderRequest)
                 .retrieve()
-                .bodyToMono(OrderResponse.class);
+                .bodyToMono(PaymentResponse.class);
     }
 }

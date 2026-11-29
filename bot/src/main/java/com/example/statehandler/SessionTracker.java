@@ -15,4 +15,5 @@ public class SessionTracker {
     ChatState state = ChatState.MENU;
     String lastProduct;
     int menuId;
+    String address;
 }

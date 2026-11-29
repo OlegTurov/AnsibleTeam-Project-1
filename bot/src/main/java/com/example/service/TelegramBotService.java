@@ -4,7 +4,6 @@ import com.example.mapper.OrderMapper;
 import com.example.config.BotConfig;
 import com.example.exception.NotQuantityMessageException;
 import com.example.request.OrderRequest;
-import com.example.response.OrderResponse;
 import com.example.statehandler.ChatState;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
@@ -15,12 +14,10 @@ import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
 import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
-import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
-import reactor.core.publisher.Mono;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -97,26 +94,35 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
         String callbackData = callbackQuery.getData();
         logger.info("User {} pressed {}", chatId, callbackData);
         int messageId = callbackQuery.getMessage().getMessageId();
+        SessionTracker session = sessions.get(chatId);
         switch (callbackData) {
-            case "MENU", "MENU-EXIT" -> {
-                botAnswerService.createMenu(chatId, messageId, sessions.get(chatId).getOrder());
-                sessions.get(chatId).setState(ChatState.MENU);
+            case "MENU" -> {
+                botAnswerService.createMenu(chatId, messageId, session.getOrder());
+                session.setState(ChatState.MENU);
+            }
+
+            case "MENU-EXIT" -> {
+                session.setState(ChatState.MENU);
+                session.getOrder().remove(session.getLastProduct());
+                session.setLastProduct(null);
+                botAnswerService.createMenu(chatId, messageId, session.getOrder());
             }
 
             case "MAIN-EXIT" -> {
                 botAnswerService.createMain(chatId, messageId);
             }
 
-            case "ORDER" -> {
-                botAnswerService.createOrder(chatId, messageId);
+            case "ORDER", "ORDER-EXIT" -> {
+                botAnswerService.createOrder(chatId, messageId, session.getOrder());
+                session.setState(ChatState.MENU);
             }
 
-            case "CHECK" -> {
-                botAnswerService.createOrderList(chatId, messageId, sessions.get(chatId).getOrder());
+            case "RESTAURANTS" -> {
+                botAnswerService.createRestaurantsList(chatId, messageId, session.getAddress());
+                session.setState(ChatState.ADDRESS);
             }
 
             case "CLEAR" -> {
-                SessionTracker session = sessions.get(chatId);
                 if (ChatState.PAYMENTLINK.equals(session.getState())) {
                     databaseService.cancelOrder(chatId)
                             .doOnSuccess(unused -> {
@@ -137,9 +143,11 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
             }
 
             case "PAYMENT" -> {
-                //TODO: доделать выбор ресторана
-                OrderRequest orderRequest = orderMapper.toRequest(10,
-                        sessions.get(chatId), databaseService.getMenu());
+                //TODO: доделать выбор ресторана и проверку
+                if (session.getAddress() == null) {
+                    botAnswerService.createRestaurantNotChose(chatId, messageId);
+                }
+                OrderRequest orderRequest = orderMapper.toRequest(10, session, databaseService.getMenu());
                 databaseService.sendOrder(orderRequest)
                         .subscribe(
                                 url -> {
@@ -154,8 +162,6 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
             }
 
             default -> {
-                SessionTracker session = sessions.get(chatId);
-
                 if (ChatState.QUANTITY.equals(session.getState())) {
                     int quantity = Integer.parseInt(callbackData);
                     String lastProduct = session.getLastProduct();
@@ -164,6 +170,11 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                     botAnswerService.createAddedPizzaMenu(chatId, messageId, quantity, session);
 
                     session.setState(ChatState.MENU);
+                    //TODO: нужно продумать логику обработки id
+                } else if (callbackData.startsWith("ADDRESS_")) {
+                    String address = callbackData.substring("ADDRESS_".length());
+                    session.setAddress(address);
+                    botAnswerService.createRestaurantsList(chatId, messageId, session.getAddress());
                 } else if (callbackData.startsWith("PRODUCT_")) {
                     String productName = callbackData.substring("PRODUCT_".length());
 

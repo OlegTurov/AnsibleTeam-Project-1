@@ -1,2 +1,5 @@
 bot:
   token: ${PIZZA_BOT_TOKEN}
+service:
+  go:
+    url: https://localhost:8081

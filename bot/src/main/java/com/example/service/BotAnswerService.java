@@ -4,6 +4,8 @@ import com.example.messages.ResponseMessage;
 import com.example.response.MenuResponse;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.DeleteMessage;
@@ -21,6 +23,7 @@ public class BotAnswerService {
     private final KeyboardFormatter formatter;
     private final TelegramClient telegramClient;
     private final DatabaseService databaseService;
+    private final Logger logger = LoggerFactory.getLogger(BotAnswerService.class);
 
     public Message createAndGetNewMain(Long chatId) throws TelegramApiException {
         SendMessage sendMessage = SendMessage.builder()
@@ -90,6 +93,26 @@ public class BotAnswerService {
                 .replyMarkup(formatter.createOrderKeyboard())
                 .build();
         telegramClient.execute(editMessage);
+    }
+
+    public void createCancelOrder(Long chatId, int messageId, boolean fail) {
+        String message;
+        if (fail) {
+            message = ResponseMessage.ORDER_CANCEL_FAILED_MESSAGE.getMessage();
+        } else {
+            message = ResponseMessage.ORDER_CANCEL_MESSAGE.getMessage();
+        }
+        EditMessageText editMessage = EditMessageText.builder()
+                .chatId(chatId)
+                .messageId(messageId)
+                .text(message)
+                .replyMarkup(formatter.createOrderKeyboard())
+                .build();
+        try {
+            telegramClient.execute(editMessage);
+        } catch (TelegramApiException e) {
+            logger.error("Cannot update message after fail");
+        }
     }
 
     public void createAddedPizzaMenu(Long chatId, int messageId, int quantity, SessionTracker session)

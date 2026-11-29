@@ -1,6 +1,7 @@
 package com.example.service;
 
 import com.example.config.BotConfig;
+import com.example.exception.DeletingOrderException;
 import com.example.exception.NotQuantityMessageException;
 import com.example.statehandler.ChatState;
 import com.example.statehandler.SessionTracker;
@@ -20,6 +21,7 @@ import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @Log4j2
@@ -27,10 +29,9 @@ import java.util.Map;
 public class TelegramBotService implements SpringLongPollingBot, LongPollingSingleThreadUpdateConsumer {
 
     private final BotConfig botConfig;
-    private final KeyboardFormatter keyboardFormatter;
-    private final TelegramClient telegramClient;
+    private final DatabaseService databaseService;
     private final Logger logger = LoggerFactory.getLogger(TelegramBotService.class);
-    private final Map<Long, SessionTracker> sessions = new HashMap<>();
+    private final Map<Long, SessionTracker> sessions = new ConcurrentHashMap<>();
     private final BotAnswerService botAnswerService;
 
 
@@ -113,8 +114,27 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
             }
 
             case "CLEAR" -> {
+                if (ChatState.PAYMENTLINK.equals(sessions.get(chatId).getState())) {
 
-                botAnswerService.createClearedOrder(chatId, messageId);
+                    databaseService.cancelOrder(chatId)
+                            .doOnSuccess(unused -> {
+                                sessions.get(chatId).getOrder().clear();
+                                botAnswerService.createCancelOrder(chatId, messageId, false);
+                                sessions.get(chatId).setState(ChatState.MENU);
+                            })
+                            .doOnError(error -> {
+                                logger.error("Deleting order {} failed", chatId);
+                                botAnswerService.createCancelOrder(chatId, messageId, true);
+                            })
+                            .subscribe();
+
+                } else {
+                    sessions.get(chatId).getOrder().clear();
+                    botAnswerService.createClearedOrder(chatId, messageId);
+                }
+            }
+
+            case "PAYMENT" -> {
             }
 
             default -> {

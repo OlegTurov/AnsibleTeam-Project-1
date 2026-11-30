@@ -1,33 +1,45 @@
 # FastOrder
 
-FastOrder is a Telegram bot and a Go service for placing pizza pickup orders.
+## Запуск проекта
 
-## API documentation
+Для запуска необходимы Docker и Docker Compose.
 
-The bot-to-core contract is stored in
-[`api/openapi.yaml`](api/openapi.yaml). Start Swagger UI with:
+Создайте локальный файл с переменными окружения:
 
 ```bash
-make docs
+cp .env.example .env
 ```
 
-Then open <http://localhost:8082>. See [`api/README.md`](api/README.md) for the
-contract decisions and the remaining questions that require team approval.
-
-## Local Docker environment
-
-Create a local `.env` file containing the Telegram bot token:
+Откройте `.env` и замените значение-заглушку на токен Telegram-бота, полученный
+у [BotFather](https://t.me/BotFather):
 
 ```dotenv
 PIZZA_BOT_TOKEN=replace-with-a-real-token
 ```
 
-Build and start the services:
+Соберите и запустите проект:
 
 ```bash
-make build
-make up
+docker compose up -d --build
 ```
 
-The core service is available at <http://localhost:8081>; Swagger UI is
-available at <http://localhost:8082>. Stop the environment with `make down`.
+После запуска доступны:
+
+- Core API: <http://localhost:8081>;
+- проверка состояния: <http://localhost:8081/health>;
+- Swagger UI: <http://localhost:8082>;
+- Telegram-бот: [@PPPPPizzaBot](https://t.me/PPPPPizzaBot).
+
+Посмотреть логи:
+
+```bash
+docker compose logs -f
+```
+
+Остановить проект:
+
+```bash
+docker compose down
+```
+
+Файл `.env` содержит секретный токен и не должен добавляться в Git.

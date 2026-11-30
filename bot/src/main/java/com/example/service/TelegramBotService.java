@@ -143,19 +143,21 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
             }
 
             case "PAYMENT" -> {
-                //TODO: доделать выбор ресторана и проверку
+                OrderRequest orderRequest = orderMapper.toRequest(1, session, databaseService.getMenu());
+                logger.info("chat_id={} order={}", chatId, orderRequest);
                 if (session.getAddress() == null) {
                     botAnswerService.createRestaurantNotChose(chatId, messageId);
+                    break;
                 }
-                OrderRequest orderRequest = orderMapper.toRequest(10, session, databaseService.getMenu());
-                databaseService.sendOrder(orderRequest)
+                databaseService.sendOrder(orderRequest, chatId)
                         .subscribe(
                                 url -> {
+                                    logger.info("Order success");
                                     botAnswerService.createPaymentMenu(chatId, messageId, url.link(), false);
                                 },
                                 error -> {
                                     botAnswerService.createPaymentMenu(chatId, messageId, "", true);
-                                    logger.error("Failed to send order");
+                                    logger.error("Failed to send order {}", error.getMessage());
                                 }
                         );
 
@@ -165,10 +167,13 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                 if (ChatState.QUANTITY.equals(session.getState())) {
                     int quantity = Integer.parseInt(callbackData);
                     String lastProduct = session.getLastProduct();
-                    session.getOrder().put(lastProduct, quantity);
-
-                    botAnswerService.createAddedPizzaMenu(chatId, messageId, quantity, session);
-
+                    if (quantity == 0 && session.getOrder().containsKey(lastProduct)) {
+                        session.getOrder().remove(session.getLastProduct());
+                        botAnswerService.createDeletedPizzaMenu(chatId, messageId, session);
+                    } else {
+                        session.getOrder().put(lastProduct, quantity);
+                        botAnswerService.createAddedPizzaMenu(chatId, messageId, quantity, session);
+                    }
                     session.setState(ChatState.MENU);
                     //TODO: нужно продумать логику обработки id
                 } else if (callbackData.startsWith("ADDRESS_")) {

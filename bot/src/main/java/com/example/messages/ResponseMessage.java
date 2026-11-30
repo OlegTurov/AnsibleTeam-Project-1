@@ -16,7 +16,7 @@ public enum ResponseMessage {
     BAD_QUANTITY_MESSAGE("Bad number. Choose quantity or type number 1 to 20, 0 to delete:"),
     PAYMENT_FAILED_MESSAGE("Cannot pay now. Try again later."),
     PAYMENT_SUCCESS_MESSAGE("There is the payment url: %s"),
-    ORDER_MESSAGE("Your order:\n %s"),
+    ORDER_MESSAGE("Your order:\n%s"),
     ORDER_CANCEL_MESSAGE("Order cancelled."),
     ORDER_CANCEL_FAILED_MESSAGE("Cannot cancel order. Try again later");
 

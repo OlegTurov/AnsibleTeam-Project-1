@@ -152,7 +152,7 @@ public class BotAnswerService {
                 .chatId(chatId)
                 .messageId(messageId)
                 .text(ResponseMessage.DELETED_PIZZA_MESSAGE.getMessage()
-                        .formatted(session.getLastProduct(), formatter.printCurrentOrder(session.getOrder()))
+                        .formatted(session.getLastProduct().split("_")[0], formatter.printCurrentOrder(session.getOrder()))
                 )
                 .replyMarkup(formatter.createMenuKeyboard(databaseService.getMenu()))
                 .build();

@@ -17,8 +17,8 @@ services:
     depends_on:
       - core
     environment:
-      PIZZA_BOT_TOKEN: ${PIZZA_BOT_TOKEN:?Set PIZZA_BOT_TOKEN in the environment or .env file}
-      CORE_SERVICE_URL: http://core:8080
+      PIZZA_BOT_TOKEN: ${PIZZA_BOT_TOKEN}
+      CORE_SERVICE_URL: http://core:8080/v1
 
   swagger-ui:
     image: swaggerapi/swagger-ui:v5.36.0

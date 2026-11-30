@@ -17,7 +17,7 @@ public class OrderMapper {
         Map<String, Integer> order = session.getOrder();
         List<PositionRequest> positionRequests = new ArrayList<>();
         for (Map.Entry<String, Integer> entry : order.entrySet()) {
-            positionRequests.add(new PositionRequest(menu.getPositionIdByName(entry.getKey()), entry.getValue()));
+            positionRequests.add(new PositionRequest(menu.getPositionIdByName(entry.getKey().split("_")[0]), entry.getValue()));
         }
         return new OrderRequest(restaurantId, positionRequests);
     }

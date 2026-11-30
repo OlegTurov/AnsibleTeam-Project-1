@@ -1,4 +1,6 @@
 package com.example.response;
 
-public record PaymentResponse(String link) {
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+public record PaymentResponse(@JsonProperty("payment_url") String link) {
 }

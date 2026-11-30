@@ -1,4 +1,7 @@
 package com.example.request;
 
-public record PositionRequest(int id, int quantity) {
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+public record PositionRequest(@JsonProperty("position_id") int id,
+                              @JsonProperty("quantity") int quantity) {
 }

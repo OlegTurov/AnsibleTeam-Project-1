@@ -2,4 +2,4 @@ bot:
   token: ${PIZZA_BOT_TOKEN}
 service:
   go:
-    url: ${CORE_SERVICE_URL:http://localhost:8081}
+    url: ${CORE_SERVICE_URL:http://localhost:8081/v1}

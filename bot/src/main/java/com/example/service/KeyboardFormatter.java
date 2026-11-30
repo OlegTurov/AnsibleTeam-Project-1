@@ -137,18 +137,18 @@ public class KeyboardFormatter {
                 .build();
 
         InlineKeyboardButton two = InlineKeyboardButton.builder()
-                .text("2")
-                .callbackData("2")
-                .build();
-
-        InlineKeyboardButton three = InlineKeyboardButton.builder()
                 .text("3")
                 .callbackData("3")
                 .build();
 
+        InlineKeyboardButton three = InlineKeyboardButton.builder()
+                .text("2")
+                .callbackData("2")
+                .build();
+
         InlineKeyboardButton four = InlineKeyboardButton.builder()
-                .text("4")
-                .callbackData("4")
+                .text("Remove")
+                .callbackData("0")
                 .build();
 
         InlineKeyboardButton exit = InlineKeyboardButton.builder()

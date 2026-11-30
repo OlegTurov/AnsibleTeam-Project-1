@@ -1,5 +1,6 @@
 package com.example.service;
 
+import com.example.formatter.KeyboardFormatter;
 import com.example.messages.ResponseMessage;
 import com.example.response.RestaurantsResponse;
 import com.example.statehandler.SessionTracker;
@@ -86,7 +87,7 @@ public class BotAnswerService {
 
 
     public void createRestaurantNotChose(Long chatId, int messageId) {
-        CompletableFuture<RestaurantsResponse> restaurantsResponse = databaseService.getRestaurants();
+        CompletableFuture<RestaurantsResponse> restaurantsResponse = databaseService.getCompletableFeatureRestaurants();
         restaurantsResponse.thenAccept(addresses -> {
                     EditMessageText editMessage = EditMessageText.builder()
                             .chatId(chatId)
@@ -107,7 +108,7 @@ public class BotAnswerService {
     }
 
     public void createRestaurantsList(Long chatId, int messageId, String address) throws TelegramApiException {
-        CompletableFuture<RestaurantsResponse> restaurantsResponse = databaseService.getRestaurants();
+        CompletableFuture<RestaurantsResponse> restaurantsResponse = databaseService.getCompletableFeatureRestaurants();
         String message;
         if (address == null) {
             message = ResponseMessage.RESTAURANT_NOT_CHOSE_MESSAGE.getMessage();
@@ -260,5 +261,24 @@ public class BotAnswerService {
         } catch (TelegramApiException e) {
             logger.error("Cannot update message after fail");
         }
+    }
+
+    public void createOrders(Long chatId, int messageId) {
+        databaseService.getCompletableFeatureOrders(chatId).thenAccept(orders -> {
+            EditMessageText editMessage = EditMessageText.builder()
+                    .chatId(chatId)
+                    .messageId(messageId)
+                    .text(formatter.printOrders(orders))
+                    .replyMarkup(formatter.createMainKeyboard())
+                    .build();
+            try {
+                telegramClient.execute(editMessage);
+            } catch (TelegramApiException e) {
+                logger.error("Cannot send orders");
+            }
+        }).exceptionally(ex -> {
+            logger.error("Cannot send orders");
+            return null;
+        });
     }
 }

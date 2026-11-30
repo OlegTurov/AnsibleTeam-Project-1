@@ -101,6 +101,10 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                 session.setState(ChatState.MENU);
             }
 
+            case "ORDERS" -> {
+                botAnswerService.createOrders(chatId, messageId);
+            }
+
             case "MENU-EXIT" -> {
                 session.setState(ChatState.MENU);
                 session.getOrder().remove(session.getLastProduct());

@@ -1,7 +1,6 @@
 package com.example.service;
 
 import com.example.exception.DeletingOrderException;
-import com.example.messages.ResponseMessage;
 import com.example.request.OrderRequest;
 import com.example.response.*;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -10,14 +9,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
-import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import reactor.core.publisher.Mono;
 
-import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
+import java.util.concurrent.CompletionStage;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +33,7 @@ public class DatabaseService {
                     .bodyToMono(MenuResponse.class)
                     .toFuture();
             future.whenComplete((menuResponse, throwable) -> {
+                logger.info("Getting menu from Go-Service");
                 if (throwable != null) {
                     cacheMenu.asMap().remove(key, future);
                 }
@@ -46,7 +42,7 @@ public class DatabaseService {
         });
     }
 
-    public CompletableFuture<RestaurantsResponse> getRestaurants() {
+    public CompletableFuture<RestaurantsResponse> getCompletableFeatureRestaurants() {
         return cacheRestaurant.get(CACHE_ADDRESS, key -> {
             CompletableFuture<RestaurantsResponse> future = client.get()
                     .uri("/addresses")
@@ -54,6 +50,7 @@ public class DatabaseService {
                     .bodyToMono(RestaurantsResponse.class)
                     .toFuture();
             future.whenComplete((menuResponse, throwable) -> {
+                logger.info("Getting addresses from Go-Service");
                 if (throwable != null) {
                     cacheRestaurant.asMap().remove(key, future);
                 }
@@ -84,5 +81,15 @@ public class DatabaseService {
                 .bodyValue(orderRequest)
                 .retrieve()
                 .bodyToMono(PaymentResponse.class);
+    }
+
+    public CompletableFuture<OrdersResponse> getCompletableFeatureOrders(Long chatId) {
+        logger.info("User {} getting orders", chatId);
+        return client.get()
+                    .uri("/orders?telegram_id={id}", chatId)
+                    .retrieve()
+                    .bodyToMono(OrdersResponse.class)
+                    .doOnError(throwable -> logger.warn("Cannot get orders"))
+                    .toFuture();
     }
 }

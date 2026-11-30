@@ -8,6 +8,7 @@ public enum ResponseMessage {
     MAIN_MESSAGE("Choose the option:"),
     MENU_MESSAGE("Choose the option:"),
     CLEAR_ORDER_MESSAGE("Order cleared. Choose the option:"),
+    ORDER_EMPTY_MESSAGE("Order is already clear. Choose the option:"),
     CHOOSE_PIZZA_MESSAGE("Current order:\n%s"),
     ADDED_PIZZA_MESSAGE("Added %s : %d.\nCurrent order:\n%s"),
     DELETED_PIZZA_MESSAGE("Deleted %s.\nCurrent order:\n%s"),

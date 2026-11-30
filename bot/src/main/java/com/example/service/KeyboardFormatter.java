@@ -46,8 +46,11 @@ public class KeyboardFormatter {
             for (int j = i; j < Math.min(i + 2, position.size()); j++) {
                 InlineKeyboardButton product = InlineKeyboardButton.builder()
                         .text("%s | %d ₽".formatted(position.get(j).name(), position.get(j).price()))
-                        .callbackData("PRODUCT_%s_%d".formatted(position.get(j).name(), position.get(j).id()))
-                        .build();
+                        .callbackData("PRODUCT_%s_%d_%d".formatted(
+                                position.get(j).name(),
+                                position.get(j).id(),
+                                position.get(j).price())
+                        ).build();
 
                 row.add(product);
             }
@@ -172,12 +175,15 @@ public class KeyboardFormatter {
 
     public String printCurrentOrder(Map<String, Integer> positions) {
         String order = "";
+        int price = 0;
         for (Map.Entry<String, Integer> entry : positions.entrySet()) {
+            price += entry.getValue() * Integer.parseInt(entry.getKey().split("_")[2]);
             order += entry.getKey().split("_")[0] + ": " + entry.getValue() + "\n";
         }
         if (order.isBlank()) {
-            order = "Your order is empty";
+            order = "Your order is empty\n";
         }
+        order += "Price: %d".formatted(price);
         return order;
     }
 }

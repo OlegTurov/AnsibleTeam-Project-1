@@ -137,29 +137,34 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                             .subscribe();
 
                 } else {
-                    session.getOrder().clear();
-                    botAnswerService.createClearedOrder(chatId, messageId);
+                    if (session.getOrder().isEmpty()) {
+                        botAnswerService.createOrderIsEmpty(chatId, messageId);
+                    } else {
+                        session.getOrder().clear();
+                        botAnswerService.createClearedOrder(chatId, messageId);
+                    }
                 }
             }
 
             case "PAYMENT" -> {
-                OrderRequest orderRequest = orderMapper.toRequest(1, session, databaseService.getMenu());
-                logger.info("chat_id={} order={}", chatId, orderRequest);
                 if (session.getAddress() == null) {
                     botAnswerService.createRestaurantNotChose(chatId, messageId);
-                    break;
+                } else if (session.getOrder().isEmpty()){
+                    botAnswerService.createOrderIsEmpty(chatId, messageId);
+                } else {
+                    OrderRequest orderRequest = orderMapper.toRequest(session);
+                    databaseService.sendOrder(orderRequest, chatId)
+                            .subscribe(
+                                    url -> {
+                                        logger.info("Order success");
+                                        botAnswerService.createPaymentMenu(chatId, messageId, url.link(), false);
+                                    },
+                                    error -> {
+                                        botAnswerService.createPaymentMenu(chatId, messageId, "", true);
+                                        logger.error("Failed to send order {}", error.getMessage());
+                                    }
+                            );
                 }
-                databaseService.sendOrder(orderRequest, chatId)
-                        .subscribe(
-                                url -> {
-                                    logger.info("Order success");
-                                    botAnswerService.createPaymentMenu(chatId, messageId, url.link(), false);
-                                },
-                                error -> {
-                                    botAnswerService.createPaymentMenu(chatId, messageId, "", true);
-                                    logger.error("Failed to send order {}", error.getMessage());
-                                }
-                        );
 
             }
 
@@ -174,6 +179,8 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                         session.getOrder().put(lastProduct, quantity);
                         botAnswerService.createAddedPizzaMenu(chatId, messageId, quantity, session);
                     }
+                    logger.info("User {} choose {} with quantity {}", chatId, lastProduct, quantity);
+                    logger.info("User {} current order {}", chatId, session.getOrder());
                     session.setState(ChatState.MENU);
                     //TODO: нужно продумать логику обработки id
                 } else if (callbackData.startsWith("ADDRESS_")) {
@@ -182,11 +189,10 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
                     botAnswerService.createRestaurantsList(chatId, messageId, session.getAddress());
                 } else if (callbackData.startsWith("PRODUCT_")) {
                     String productName = callbackData.substring("PRODUCT_".length());
-
+                    logger.info("User {} choose {}", chatId, productName);
                     session.getOrder().put(productName, 0);
                     session.setLastProduct(productName);
                     session.setState(ChatState.QUANTITY);
-
                     botAnswerService.createQuantityMenu(chatId, messageId);
                 }
             }

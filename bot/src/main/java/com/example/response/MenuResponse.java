@@ -1,14 +1,8 @@
 package com.example.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.util.List;
 
-public record MenuResponse (List<PositionResponse> products) {
-    public int getPositionIdByName(String name) {
-        for (PositionResponse positionResponse: products) {
-            if (name.equals(positionResponse.name())) {
-                return positionResponse.id();
-            }
-        }
-        throw new RuntimeException();
-    }
+public record MenuResponse (@JsonProperty("positions") List<PositionResponse> products) {
 }

@@ -1,4 +1,8 @@
 package com.example.response;
 
-public record PositionResponse(int id, String name, int price) {
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+public record PositionResponse(@JsonProperty("id") int id,
+                               @JsonProperty("name") String name,
+                               @JsonProperty("price") int price) {
 }

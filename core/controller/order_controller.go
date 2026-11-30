@@ -27,7 +27,6 @@ func (oc *OrderController) Create(c *gin.Context) {
 		OrderID:    1,
 		Status:     dto.OrderStatusAwaitingPayment,
 		Total:      1747,
-		Vat:        315,
 		PaymentURL: "http://payment-stub/pay/1",
 	})
 }
@@ -45,7 +44,6 @@ func (oc *OrderController) List(c *gin.Context) {
 					{Name: "Pepperoni", Quantity: 1, Price: 649},
 				},
 				Total: 1747,
-				Vat:   315,
 			},
 		},
 	})

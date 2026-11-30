@@ -11,3 +11,18 @@ for file in "${files[@]}"; do
 done
 
 echo "[DONE] Все миграции выполнены."
+
+if [ -d /dump ] && [ -w /dump ]; then
+  echo "[DUMP] Обновление /dump/schema.sql..."
+  pg_dump \
+    --schema-only \
+    --no-owner \
+    --no-privileges \
+    --no-comments \
+    --exclude-schema=log \
+    | sed '/^\\/d' > /tmp/schema.sql
+  cp /tmp/schema.sql /dump/schema.sql
+  chmod 666 /dump/schema.sql
+  rm -f /tmp/schema.sql
+  echo "[DONE] DDL-дамп сохранён в /dump/schema.sql."
+fi

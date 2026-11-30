@@ -1,13 +1,60 @@
 name: fastorder
 
 services:
+  postgres:
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fastorder}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment or .env file}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?Set MIGRATOR_PASSWORD in the environment or .env file}
+      BOT_PASSWORD: ${BOT_PASSWORD:?Set BOT_PASSWORD in the environment or .env file}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-fastorder}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  db-migrate:
+    build:
+      context: .
+      dockerfile: docker/migrate/Dockerfile
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-fastorder}
+      PGUSER: migrator
+      PGPASSWORD: ${MIGRATOR_PASSWORD:?Set MIGRATOR_PASSWORD in the environment or .env file}
+
   core:
     build:
       context: .
       dockerfile: docker/core/Dockerfile
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     ports:
       - "8081:8080"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-fastorder}
+      DB_USER: app_bot
+      DB_PASSWORD: ${BOT_PASSWORD:?Set BOT_PASSWORD in the environment or .env file}
 
   bot:
     build:
@@ -28,3 +75,6 @@ services:
       SWAGGER_JSON: /spec/openapi.yaml
     volumes:
       - ./api/openapi.yaml:/spec/openapi.yaml:ro
+
+volumes:
+  pgdata:

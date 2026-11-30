@@ -14,3 +14,17 @@
 
 # Documentation
 **/*.md
+
+# Build outputs
+**/target/
+**/*.class
+**/*.jar
+core/fastorder
+
+# Secrets
+.env
+.env.*
+**/secrets.yaml
+
+# Local exports
+ChatExport_*/

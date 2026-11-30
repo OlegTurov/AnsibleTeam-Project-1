@@ -8,3 +8,14 @@ services:
     restart: unless-stopped
     ports:
       - "8081:8080"
+
+  bot:
+    build:
+      context: .
+      dockerfile: docker/bot/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - core
+    environment:
+      PIZZA_BOT_TOKEN: ${PIZZA_BOT_TOKEN:?Set PIZZA_BOT_TOKEN in the environment or .env file}
+      CORE_SERVICE_URL: http://core:8080

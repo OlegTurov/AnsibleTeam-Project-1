@@ -36,6 +36,8 @@ services:
       PGDATABASE: ${POSTGRES_DB:-fastorder}
       PGUSER: migrator
       PGPASSWORD: ${MIGRATOR_PASSWORD:?Set MIGRATOR_PASSWORD in the environment or .env file}
+    volumes:
+      - ./core/db:/dump
 
   core:
     build:

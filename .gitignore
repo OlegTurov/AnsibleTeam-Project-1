@@ -39,3 +39,4 @@ ChatExport_2026-11-30/
 pgdata/
 *.dump
 *.backup
+core/db/

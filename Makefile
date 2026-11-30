@@ -1,4 +1,4 @@
-.PHONY: up down restart build clean logs logs-core
+.PHONY: up down restart build clean logs logs-core docs
 
 up:
 	docker compose up -d
@@ -19,3 +19,6 @@ logs:
 
 logs-core:
 	docker compose logs -f core
+
+docs:
+	PIZZA_BOT_TOKEN=swagger-only docker compose up -d swagger-ui

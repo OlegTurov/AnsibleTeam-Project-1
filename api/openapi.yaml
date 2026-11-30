@@ -1,0 +1,650 @@
+openapi: 3.1.0
+
+info:
+  title: FastOrder service API
+  version: 0.1.0
+  license:
+    name: Unlicensed educational project
+  description: |
+    REST contract between the Telegram bot and the Go core service, plus the
+    callback used by the core service to notify the bot about a paid order.
+
+    Monetary values are integer Russian rubles. User-specific core operations
+    identify the Telegram user with the required `telegram_id` query parameter.
+  x-contract-status: proposed
+
+servers:
+  - url: http://localhost:8081
+    description: Core service from the host
+  - url: http://core:8080
+    description: Core service inside the Docker Compose network
+
+security: []
+
+tags:
+  - name: System
+    description: Service health and operational endpoints
+  - name: Menu
+    description: Pizza menu available for ordering
+  - name: Addresses
+    description: Restaurant pickup addresses
+  - name: Orders
+    description: Order creation, history, and cancellation
+  - name: Reports
+    description: Manager-only daily reports
+  - name: Payments
+    description: Internal payment callbacks
+  - name: Bot callbacks
+    description: Internal callbacks hosted by the Telegram bot service
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Check core service health
+      operationId: getHealth
+      responses:
+        "200":
+          description: Core service is ready to accept requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ok
+
+  /v1/menu:
+    get:
+      tags: [Menu]
+      summary: Get the pizza menu
+      operationId: getMenu
+      responses:
+        "200":
+          description: Menu positions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuResponse"
+              example:
+                positions:
+                  - id: 1
+                    name: Margherita
+                    price: 549
+                  - id: 2
+                    name: Pepperoni
+                    price: 649
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /v1/addresses:
+    get:
+      tags: [Addresses]
+      summary: Get restaurant addresses
+      operationId: getAddresses
+      responses:
+        "200":
+          description: Restaurant addresses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddressesResponse"
+              example:
+                addresses:
+                  - id: 1
+                    address: Kremlevskaya St, 18
+                  - id: 2
+                    address: Baumana St, 44
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /v1/orders:
+    post:
+      tags: [Orders]
+      summary: Create an order and get a payment link
+      description: |
+        Creates the Telegram user on first order if the user does not exist.
+        Menu prices are read by the core service; client-provided prices are
+        never accepted.
+      operationId: createOrder
+      parameters:
+        - $ref: "#/components/parameters/TelegramId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+            example:
+              address_id: 1
+              positions:
+                - position_id: 1
+                  quantity: 2
+                - position_id: 2
+                  quantity: 1
+      responses:
+        "201":
+          description: Order created and awaiting payment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateOrderResponse"
+              example:
+                order_id: 777
+                status: awaiting_payment
+                total: 1747
+                vat: 315
+                payment_url: http://payment-stub/pay/777
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+    get:
+      tags: [Orders]
+      summary: Get the user's 10 most recent orders
+      operationId: getOrders
+      parameters:
+        - $ref: "#/components/parameters/TelegramId"
+      responses:
+        "200":
+          description: User order history, newest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrdersResponse"
+              example:
+                orders:
+                  - order_id: 777
+                    status: paid
+                    created_at: "2026-12-10T12:34:56Z"
+                    address: Kremlevskaya St, 18
+                    positions:
+                      - name: Margherita
+                        quantity: 2
+                        price: 549
+                      - name: Pepperoni
+                        quantity: 1
+                        price: 649
+                    total: 1747
+                    vat: 315
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /v1/orders/{id}:
+    delete:
+      tags: [Orders]
+      summary: Cancel an unpaid order
+      operationId: cancelOrder
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+        - $ref: "#/components/parameters/TelegramId"
+      responses:
+        "204":
+          description: Order cancelled
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A paid or already cancelled order cannot be cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: order cannot be cancelled in its current status
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /v1/report:
+    get:
+      tags: [Reports]
+      summary: Get the daily report for all restaurants
+      description: Available only to a Telegram user with the manager role.
+      operationId: getDailyReport
+      parameters:
+        - $ref: "#/components/parameters/TelegramId"
+      responses:
+        "200":
+          description: Report for the current day
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResponse"
+              example:
+                date: "2026-12-10"
+                addresses_stats:
+                  - address_id: 1
+                    address: Kremlevskaya St, 18
+                    orders_count: 34
+                    revenue: 24500
+                  - address_id: 2
+                    address: Baumana St, 44
+                    orders_count: 21
+                    revenue: 15300
+                total_orders: 55
+                total_revenue: 39800
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /v1/payments/webhook:
+    post:
+      tags: [Payments]
+      summary: Accept a successful payment notification
+      description: Internal callback from the payment stub to the core service.
+      operationId: acceptPaymentWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentWebhookRequest"
+            example:
+              order_id: 777
+              status: succeeded
+      responses:
+        "204":
+          description: Payment accepted and the order marked as paid
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/notifications/order-paid:
+    post:
+      tags: [Bot callbacks]
+      summary: Notify the bot about a paid order
+      description: |
+        Internal callback hosted by the bot service. The bot sends the receipt
+        from this payload to the Telegram user.
+      operationId: notifyOrderPaid
+      servers:
+        - url: http://bot:8080
+          description: Bot service inside the Docker Compose network
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderPaidNotification"
+            example:
+              telegram_id: 123456789
+              order_id: 777
+              address: Kremlevskaya St, 18
+              positions:
+                - name: Margherita
+                  quantity: 2
+                  price: 549
+                - name: Pepperoni
+                  quantity: 1
+                  price: 649
+              total: 1747
+              vat: 315
+              paid_at: "2026-12-10T12:35:26Z"
+      responses:
+        "204":
+          description: Notification accepted and receipt scheduled for delivery
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+components:
+  parameters:
+    TelegramId:
+      name: telegram_id
+      in: query
+      required: true
+      description: Telegram user identifier used for identity and access checks
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+      example: 123456789
+
+    OrderId:
+      name: id
+      in: path
+      required: true
+      description: Order identifier
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+      example: 777
+
+  responses:
+    BadRequest:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: invalid request
+
+    Forbidden:
+      description: The user is not allowed to perform this operation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: access denied
+
+    NotFound:
+      description: Requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: order not found
+
+    TooManyRequests:
+      description: More than five requests per second were sent by the user
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: too many requests
+
+    ServiceUnavailable:
+      description: A required service or database node is temporarily unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: service temporarily unavailable
+
+  schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+
+    Money:
+      type: integer
+      format: int64
+      minimum: 0
+      description: Amount in whole Russian rubles
+      examples: [549]
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          minLength: 1
+
+    MenuResponse:
+      type: object
+      additionalProperties: false
+      required: [positions]
+      properties:
+        positions:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuPosition"
+
+    MenuPosition:
+      type: object
+      additionalProperties: false
+      required: [id, name, price]
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        name:
+          type: string
+          minLength: 1
+        price:
+          $ref: "#/components/schemas/Money"
+
+    AddressesResponse:
+      type: object
+      additionalProperties: false
+      required: [addresses]
+      properties:
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/Address"
+
+    Address:
+      type: object
+      additionalProperties: false
+      required: [id, address]
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          minLength: 1
+
+    CreateOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [address_id, positions]
+      properties:
+        address_id:
+          type: integer
+          format: int64
+          minimum: 1
+        positions:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CartItem"
+
+    CartItem:
+      type: object
+      additionalProperties: false
+      required: [position_id, quantity]
+      properties:
+        position_id:
+          type: integer
+          format: int64
+          minimum: 1
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 20
+
+    CreateOrderResponse:
+      type: object
+      additionalProperties: false
+      required: [order_id, status, total, vat, payment_url]
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        total:
+          $ref: "#/components/schemas/Money"
+        vat:
+          $ref: "#/components/schemas/Money"
+        payment_url:
+          type: string
+          format: uri
+
+    OrdersResponse:
+      type: object
+      additionalProperties: false
+      required: [orders]
+      properties:
+        orders:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/Order"
+
+    Order:
+      type: object
+      additionalProperties: false
+      required:
+        - order_id
+        - status
+        - created_at
+        - address
+        - positions
+        - total
+        - vat
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        created_at:
+          type: string
+          format: date-time
+        address:
+          type: string
+          minLength: 1
+        positions:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderItem"
+        total:
+          $ref: "#/components/schemas/Money"
+        vat:
+          $ref: "#/components/schemas/Money"
+
+    OrderItem:
+      type: object
+      additionalProperties: false
+      required: [name, quantity, price]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 20
+        price:
+          $ref: "#/components/schemas/Money"
+
+    OrderStatus:
+      type: string
+      enum:
+        - awaiting_payment
+        - paid
+        - cancelled
+
+    ReportResponse:
+      type: object
+      additionalProperties: false
+      required: [date, addresses_stats, total_orders, total_revenue]
+      properties:
+        date:
+          type: string
+          format: date
+        addresses_stats:
+          type: array
+          items:
+            $ref: "#/components/schemas/AddressStats"
+        total_orders:
+          type: integer
+          format: int64
+          minimum: 0
+        total_revenue:
+          $ref: "#/components/schemas/Money"
+
+    AddressStats:
+      type: object
+      additionalProperties: false
+      required: [address_id, address, orders_count, revenue]
+      properties:
+        address_id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          minLength: 1
+        orders_count:
+          type: integer
+          format: int64
+          minimum: 0
+        revenue:
+          $ref: "#/components/schemas/Money"
+
+    PaymentWebhookRequest:
+      type: object
+      additionalProperties: false
+      required: [order_id, status]
+      properties:
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          const: succeeded
+
+    OrderPaidNotification:
+      type: object
+      additionalProperties: false
+      required:
+        - telegram_id
+        - order_id
+        - address
+        - positions
+        - total
+        - vat
+        - paid_at
+      properties:
+        telegram_id:
+          type: integer
+          format: int64
+          minimum: 1
+        order_id:
+          type: integer
+          format: int64
+          minimum: 1
+        address:
+          type: string
+          minLength: 1
+        positions:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderItem"
+        total:
+          $ref: "#/components/schemas/Money"
+        vat:
+          $ref: "#/components/schemas/Money"
+        paid_at:
+          type: string
+          format: date-time

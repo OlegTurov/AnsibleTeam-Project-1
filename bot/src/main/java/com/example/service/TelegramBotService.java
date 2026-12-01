@@ -36,8 +36,6 @@ public class TelegramBotService implements SpringLongPollingBot,
 
     private final Logger logger = LoggerFactory.getLogger(TelegramBotService.class);
 
-    private final Map<Long, SessionTracker> sessions = new ConcurrentHashMap<>();
-
     @Override
     public String getBotToken() {
         return botConfig.token();
@@ -70,18 +68,23 @@ public class TelegramBotService implements SpringLongPollingBot,
     private void processUpdate(Update update, Long chatId) throws TelegramApiException {
 
         SessionTracker session = redisSessionService.getSession(chatId);
+        logger.info("Received session from redis {}", session);
 
         if (session == null) {
+            logger.info("Session {} is empty", chatId);
             initializeSession(chatId, update);
             return;
         }
 
-        if (update.hasCallbackQuery()) {
-            processCallback(update, chatId);
-        } else if (update.getMessage().hasText()) {
-            processMessage(update, chatId);
+        if (ChatState.ACTIVEORDER.equals(session.getState())) {
+            processActiveOrder(chatId, session.getMenuId(), session.getUrl());
         }
 
+        if (update.hasCallbackQuery()) {
+            processCallback(update, chatId, session);
+        } else if (update.getMessage().hasText()) {
+            processMessage(update, chatId, session);
+        }
         redisSessionService.saveSession(chatId, session);
     }
 
@@ -91,8 +94,6 @@ public class TelegramBotService implements SpringLongPollingBot,
         Message message = botAnswerService.createAndGetNewMain(chatId);
         session.setMenuId(message.getMessageId());
 
-        redisSessionService.saveSession(chatId, session);
-
         int messageId = update.hasCallbackQuery()
                 ? update.getCallbackQuery().getMessage().getMessageId()
                 : update.getMessage().getMessageId();
@@ -100,7 +101,7 @@ public class TelegramBotService implements SpringLongPollingBot,
         botAnswerService.deleteMessage(chatId, messageId);
     }
 
-    private void processCallback(Update update, Long chatId) {
+    private void processCallback(Update update, Long chatId, SessionTracker session) {
 
         CallbackQuery callbackQuery = update.getCallbackQuery();
         String callbackData = callbackQuery.getData();
@@ -108,7 +109,6 @@ public class TelegramBotService implements SpringLongPollingBot,
         logger.info("User {} pressed {}", chatId, callbackData);
 
         int menuId = callbackQuery.getMessage().getMessageId();
-        SessionTracker session = sessions.get(chatId);
 
         switch (callbackData) {
             case "MENU" -> {
@@ -160,7 +160,6 @@ public class TelegramBotService implements SpringLongPollingBot,
                     .thenRun(() -> {
                         session.getOrder().clear();
                         session.setState(ChatState.MENU);
-
                         botAnswerService.createCancelOrder(
                                 chatId,
                                 menuId,
@@ -209,12 +208,14 @@ public class TelegramBotService implements SpringLongPollingBot,
 
         databaseService.sendOrder(orderRequest, chatId)
                 .thenAccept(response -> {
-                    logger.info("Order success");
+                    logger.info("Order success for user {}", chatId);
+
+                    session.setState(ChatState.ACTIVEORDER);
 
                     botAnswerService.createPaymentMenu(
                             chatId,
                             menuId,
-                            response.link(),
+                            response.url(),
                             false
                     );
                 })
@@ -256,6 +257,7 @@ public class TelegramBotService implements SpringLongPollingBot,
                     menuId,
                     session.getAddress()
             );
+
 
         } else if (callbackData.startsWith("PRODUCT_")) {
             String productName = callbackData.substring("PRODUCT_".length());
@@ -309,14 +311,12 @@ public class TelegramBotService implements SpringLongPollingBot,
         session.setState(ChatState.MENU);
     }
 
-    private void processMessage(Update update, Long chatId)
+    private void processMessage(Update update, Long chatId, SessionTracker session)
             throws TelegramApiException, NotQuantityMessageException {
 
         String text = update.getMessage().getText();
 
         logger.info("User {} writes {}", chatId, text);
-
-        SessionTracker session = sessions.get(chatId);
 
         if (!ChatState.QUANTITY.equals(session.getState())) {
             botAnswerService.deleteMessage(

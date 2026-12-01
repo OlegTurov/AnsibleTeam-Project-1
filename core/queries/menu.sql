@@ -2,7 +2,7 @@
 SELECT
     menu_id,
     menu_name,
-    menu_price,
+    menu_price::bigint,
     menu_desc
 FROM core.menu
 WHERE menu_deleted = false

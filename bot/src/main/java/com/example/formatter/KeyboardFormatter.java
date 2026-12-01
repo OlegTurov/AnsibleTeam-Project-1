@@ -81,7 +81,6 @@ public class KeyboardFormatter {
         List<InlineKeyboardRow> rows = new ArrayList<>();
         for (int i = 0; i < position.size(); i += 2) {
             InlineKeyboardRow row = new InlineKeyboardRow();
-
             for (int j = i; j < Math.min(i + 2, position.size()); j++) {
                 InlineKeyboardButton product = InlineKeyboardButton.builder()
                         .text(position.get(j).address())

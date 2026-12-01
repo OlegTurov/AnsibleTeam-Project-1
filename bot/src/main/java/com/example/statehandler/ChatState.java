@@ -4,6 +4,6 @@ public enum ChatState {
     MENU,
     QUANTITY,
     ADDRESS,
-    PAYMENTLINK,
+    ACTIVEORDER,
     DONE
 }

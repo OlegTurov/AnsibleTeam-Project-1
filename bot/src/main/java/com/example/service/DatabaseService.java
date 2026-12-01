@@ -1,3 +1,4 @@
+
 package com.example.service;
 
 import com.example.exception.DeletingOrderException;
@@ -12,7 +13,6 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 
 @Service
 @RequiredArgsConstructor
@@ -21,40 +21,55 @@ public class DatabaseService {
     private final WebClient client;
     private final Cache<String, CompletableFuture<MenuResponse>> cacheMenu;
     private final Cache<String, CompletableFuture<RestaurantsResponse>> cacheRestaurant;
+
     private static final String CACHE_MENU = "MENU";
     private static final String CACHE_ADDRESS = "ADDRESS";
+
     private final Logger logger = LoggerFactory.getLogger(DatabaseService.class);
 
     public CompletableFuture<MenuResponse> getCompletableFeatureMenu() {
-        return cacheMenu.get(CACHE_MENU, key -> {
-            CompletableFuture<MenuResponse> future = client.get()
-                    .uri("/menu")
-                    .retrieve()
-                    .bodyToMono(MenuResponse.class)
-                    .toFuture();
-            future.whenComplete((menuResponse, throwable) -> {
-                logger.info("Getting menu from Go-Service");
-                if (throwable != null) {
-                    cacheMenu.asMap().remove(key, future);
-                }
-            });
-            return future;
-        });
+        return getCachedData(
+                cacheMenu,
+                CACHE_MENU,
+                "/menu",
+                MenuResponse.class,
+                "Getting menu from Go-Service"
+        );
     }
 
     public CompletableFuture<RestaurantsResponse> getCompletableFeatureRestaurants() {
-        return cacheRestaurant.get(CACHE_ADDRESS, key -> {
-            CompletableFuture<RestaurantsResponse> future = client.get()
-                    .uri("/addresses")
+        return getCachedData(
+                cacheRestaurant,
+                CACHE_ADDRESS,
+                "/addresses",
+                RestaurantsResponse.class,
+                "Getting addresses from Go-Service"
+        );
+    }
+
+    private <T> CompletableFuture<T> getCachedData(
+            Cache<String, CompletableFuture<T>> cache,
+            String cacheKey,
+            String uri,
+            Class<T> responseType,
+            String logMessage
+    ) {
+        return cache.get(cacheKey, key -> {
+            CompletableFuture<T> future = client.get()
+                    .uri(uri)
                     .retrieve()
-                    .bodyToMono(RestaurantsResponse.class)
+                    .bodyToMono(responseType)
                     .toFuture();
-            future.whenComplete((menuResponse, throwable) -> {
-                logger.info("Getting addresses from Go-Service");
-                if (throwable != null) {
-                    cacheRestaurant.asMap().remove(key, future);
+
+            future.whenComplete((response, error) -> {
+                if (error != null) {
+                    logger.error("{}", logMessage, error);
+                    cache.asMap().remove(key, future);
+                } else {
+                    logger.info("{}", logMessage);
                 }
             });
+
             return future;
         });
     }
@@ -75,8 +90,8 @@ public class DatabaseService {
 
     public Mono<PaymentResponse> sendOrder(OrderRequest orderRequest, Long chatId) {
         logger.info("chat_id={} order={}", chatId, orderRequest);
-        return client
-                .post()
+
+        return client.post()
                 .uri("/orders?telegram_id={id}", chatId)
                 .bodyValue(orderRequest)
                 .retrieve()
@@ -85,11 +100,12 @@ public class DatabaseService {
 
     public CompletableFuture<OrdersResponse> getCompletableFeatureOrders(Long chatId) {
         logger.info("User {} getting orders", chatId);
+
         return client.get()
-                    .uri("/orders?telegram_id={id}", chatId)
-                    .retrieve()
-                    .bodyToMono(OrdersResponse.class)
-                    .doOnError(throwable -> logger.warn("Cannot get orders"))
-                    .toFuture();
+                .uri("/orders?telegram_id={id}", chatId)
+                .retrieve()
+                .bodyToMono(OrdersResponse.class)
+                .doOnError(error -> logger.warn("Cannot get orders", error))
+                .toFuture();
     }
 }

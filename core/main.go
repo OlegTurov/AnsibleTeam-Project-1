@@ -8,7 +8,9 @@ import (
 
 	"fastorder/internal/config"
 	"fastorder/internal/controller"
+	"fastorder/internal/repository"
 	"fastorder/internal/router"
+	"fastorder/internal/service"
 )
 
 func main() {
@@ -36,9 +38,15 @@ func main() {
 	}
 	defer readPool.Close()
 
+	pools := repository.Pools{Write: writePool, Read: readPool}
+
+	addressRepo := repository.NewAddressRepository(pools)
+
+	addressService := service.NewAddressService(addressRepo)
+
 	r := router.New(
 		controller.NewMenuController(),
-		controller.NewAddressController(),
+		controller.NewAddressController(addressService),
 		controller.NewOrderController(),
 		controller.NewReportController(),
 		controller.NewPaymentController(),

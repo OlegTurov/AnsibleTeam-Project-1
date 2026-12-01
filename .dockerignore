@@ -23,6 +23,7 @@ core/fastorder
 
 # Secrets
 .env
+.env.*
 **/secrets.yaml
 
 # Local exports

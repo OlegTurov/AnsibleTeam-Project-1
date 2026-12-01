@@ -3,7 +3,7 @@ package controller
 import (
 	"net/http"
 
-	"fastorder/dto"
+	"fastorder/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )

@@ -22,7 +22,6 @@ type CreateOrderResponse struct {
 	OrderID    int64  `json:"order_id"`
 	Status     string `json:"status"`
 	Total      int64  `json:"total"`
-	Vat        int64  `json:"vat"`
 	PaymentURL string `json:"payment_url"`
 }
 
@@ -37,7 +36,6 @@ type Order struct {
 	Address   string      `json:"address"`
 	Positions []OrderItem `json:"positions"`
 	Total     int64       `json:"total"`
-	Vat       int64       `json:"vat"`
 }
 
 type OrderItem struct {

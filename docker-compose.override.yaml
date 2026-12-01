@@ -1,0 +1,4 @@
+services:
+  core:
+    ports:
+      - "8081:8080"

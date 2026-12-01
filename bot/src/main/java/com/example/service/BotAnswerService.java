@@ -3,7 +3,6 @@ package com.example.service;
 
 import com.example.formatter.KeyboardFormatter;
 import com.example.messages.ResponseMessage;
-import com.example.response.RestaurantsResponse;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -41,21 +40,21 @@ public class BotAnswerService {
         return telegramClient.execute(sendMessage);
     }
 
-    public void createMain(Long chatId, int messageId) {
+    public void createMain(Long chatId, int menuId) {
         editMessage(
                 chatId,
-                messageId,
+                menuId,
                 ResponseMessage.MAIN_MESSAGE.getMessage(),
                 formatter.createMainKeyboard()
         );
     }
 
-    public void createMenu(Long chatId, int messageId, Map<String, Integer> positions) {
+    public void createMenu(Long chatId, int menuId, Map<String, Integer> positions) {
         handleAsync(
                 databaseService.getCompletableFeatureMenu(),
                 menu -> editMessage(
                         chatId,
-                        messageId,
+                        menuId,
                         ResponseMessage.CHOOSE_PIZZA_MESSAGE.getMessage()
                                 .formatted(formatter.printCurrentOrder(positions)),
                         formatter.createMenuKeyboard(menu)
@@ -64,30 +63,20 @@ public class BotAnswerService {
         );
     }
 
-    public void deleteMessage(Long chatId, int messageId) throws TelegramApiException {
+    public void deleteMessage(Long chatId, int menuId) throws TelegramApiException {
         DeleteMessage deleteMessage = DeleteMessage.builder()
                 .chatId(chatId)
-                .messageId(messageId)
+                .messageId(menuId)
                 .build();
 
         telegramClient.execute(deleteMessage);
     }
 
-    public void createOrder(Long chatId, int messageId, Map<String, Integer> positions) {
-        editMessage(
-                chatId,
-                messageId,
-                ResponseMessage.ORDER_MESSAGE.getMessage()
-                        .formatted(formatter.printCurrentOrder(positions)),
-                formatter.createOrderKeyboard()
-        );
+    public void createRestaurantNotChose(Long chatId, int menuId) {
+        createRestaurantsList(chatId, menuId, null);
     }
 
-    public void createRestaurantNotChose(Long chatId, int messageId) {
-        createRestaurantsList(chatId, messageId, null);
-    }
-
-    public void createRestaurantsList(Long chatId, int messageId, String address) {
+    public void createRestaurantsList(Long chatId, int menuId, String address) {
         String message = address == null
                 ? ResponseMessage.RESTAURANT_NOT_CHOSE_MESSAGE.getMessage()
                 : "You chose %s.".formatted(address.split("_")[0]);
@@ -96,7 +85,7 @@ public class BotAnswerService {
                 databaseService.getCompletableFeatureRestaurants(),
                 restaurants -> editMessage(
                         chatId,
-                        messageId,
+                        menuId,
                         message,
                         formatter.createRestaurantsKeyboard(restaurants)
                 ),
@@ -104,32 +93,34 @@ public class BotAnswerService {
         );
     }
 
-    public void createClearedOrder(Long chatId, int messageId) {
+    public void createOrder(Long chatId, int menuId, Map<String, Integer> positions) {
         editMessage(
                 chatId,
-                messageId,
-                ResponseMessage.CLEAR_ORDER_MESSAGE.getMessage(),
+                menuId,
+                ResponseMessage.ORDER_MESSAGE.getMessage()
+                        .formatted(formatter.printCurrentOrder(positions)),
                 formatter.createOrderKeyboard()
         );
     }
 
-    public void createOrderIsEmpty(Long chatId, int messageId) {
+    public void createOrder(Long chatId, int menuId, String message) {
         editMessage(
                 chatId,
-                messageId,
-                ResponseMessage.ORDER_EMPTY_MESSAGE.getMessage(),
+                menuId,
+                message,
                 formatter.createOrderKeyboard()
         );
     }
 
-    public void createCancelOrder(Long chatId, int messageId, boolean fail) {
+
+    public void createCancelOrder(Long chatId, int menuId, boolean fail) {
         String message = fail
                 ? ResponseMessage.ORDER_CANCEL_FAILED_MESSAGE.getMessage()
                 : ResponseMessage.ORDER_CANCEL_MESSAGE.getMessage();
 
         editMessage(
                 chatId,
-                messageId,
+                menuId,
                 message,
                 formatter.createOrderKeyboard()
         );
@@ -137,7 +128,7 @@ public class BotAnswerService {
 
     public void createAddedPizzaMenu(
             Long chatId,
-            int messageId,
+            int menuId,
             int quantity,
             SessionTracker session
     ) {
@@ -148,12 +139,12 @@ public class BotAnswerService {
                         formatter.printCurrentOrder(session.getOrder())
                 );
 
-        updatePizzaMenu(chatId, messageId, message);
+        updatePizzaMenu(chatId, menuId, message);
     }
 
     public void createDeletedPizzaMenu(
             Long chatId,
-            int messageId,
+            int menuId,
             SessionTracker session
     ) {
         String message = ResponseMessage.DELETED_PIZZA_MESSAGE.getMessage()
@@ -162,15 +153,15 @@ public class BotAnswerService {
                         formatter.printCurrentOrder(session.getOrder())
                 );
 
-        updatePizzaMenu(chatId, messageId, message);
+        updatePizzaMenu(chatId, menuId, message);
     }
 
-    private void updatePizzaMenu(Long chatId, int messageId, String message) {
+    private void updatePizzaMenu(Long chatId, int menuId, String message) {
         handleAsync(
                 databaseService.getCompletableFeatureMenu(),
                 menu -> editMessage(
                         chatId,
-                        messageId,
+                        menuId,
                         message,
                         formatter.createMenuKeyboard(menu)
                 ),
@@ -178,43 +169,43 @@ public class BotAnswerService {
         );
     }
 
-    public void createQuantityMenu(Long chatId, int messageId) {
+    public void createQuantityMenu(Long chatId, int menuId) {
         editMessage(
                 chatId,
-                messageId,
+                menuId,
                 ResponseMessage.QUANTITY_MESSAGE.getMessage(),
                 formatter.createQuantityKeyboard()
         );
     }
 
-    public void createBadQuantityMenu(Long chatId, int messageId) {
+    public void createBadQuantityMenu(Long chatId, int menuId) {
         editMessage(
                 chatId,
-                messageId,
+                menuId,
                 ResponseMessage.BAD_QUANTITY_MESSAGE.getMessage(),
                 formatter.createQuantityKeyboard()
         );
     }
 
-    public void createPaymentMenu(Long chatId, int messageId, String link, boolean fail) {
+    public void createPaymentMenu(Long chatId, int menuId, String link, boolean fail) {
         String message = fail
                 ? ResponseMessage.PAYMENT_FAILED_MESSAGE.getMessage()
                 : ResponseMessage.PAYMENT_SUCCESS_MESSAGE.getMessage().formatted(link);
 
         editMessage(
                 chatId,
-                messageId,
+                menuId,
                 message,
                 formatter.createOrderKeyboard()
         );
     }
 
-    public void createOrders(Long chatId, int messageId) {
+    public void createOrders(Long chatId, int menuId) {
         handleAsync(
                 databaseService.getCompletableFeatureOrders(chatId),
                 orders -> editMessage(
                         chatId,
-                        messageId,
+                        menuId,
                         formatter.printOrders(orders),
                         formatter.createMainKeyboard()
                 ),
@@ -224,13 +215,13 @@ public class BotAnswerService {
 
     private void editMessage(
             Long chatId,
-            int messageId,
+            int menuId,
             String text,
             InlineKeyboardMarkup keyboard
     ) {
         EditMessageText editMessage = EditMessageText.builder()
                 .chatId(chatId)
-                .messageId(messageId)
+                .messageId(menuId)
                 .text(text)
                 .replyMarkup(keyboard)
                 .build();

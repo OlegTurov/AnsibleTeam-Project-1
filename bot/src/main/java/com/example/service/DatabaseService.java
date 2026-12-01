@@ -10,7 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -74,7 +73,7 @@ public class DatabaseService {
         });
     }
 
-    public Mono<Void> cancelOrder(Long chatId) {
+    public CompletableFuture<Void> cancelOrder(Long chatId) {
         return client.delete()
                 .uri("/orders?telegram_id={id}", chatId)
                 .retrieve()
@@ -85,17 +84,22 @@ public class DatabaseService {
                                         "Order not found for chat id " + chatId
                                 ))
                 )
-                .bodyToMono(Void.class);
+                .bodyToMono(Void.class)
+                .toFuture();
     }
 
-    public Mono<PaymentResponse> sendOrder(OrderRequest orderRequest, Long chatId) {
+    public CompletableFuture<PaymentResponse> sendOrder(
+            OrderRequest orderRequest,
+            Long chatId
+    ) {
         logger.info("chat_id={} order={}", chatId, orderRequest);
 
         return client.post()
                 .uri("/orders?telegram_id={id}", chatId)
                 .bodyValue(orderRequest)
                 .retrieve()
-                .bodyToMono(PaymentResponse.class);
+                .bodyToMono(PaymentResponse.class)
+                .toFuture();
     }
 
     public CompletableFuture<OrdersResponse> getCompletableFeatureOrders(Long chatId) {

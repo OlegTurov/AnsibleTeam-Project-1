@@ -19,7 +19,8 @@ public enum ResponseMessage {
     PAYMENT_SUCCESS_MESSAGE("There is the payment url: %s"),
     ORDER_MESSAGE("Your order:\n%s"),
     ORDER_CANCEL_MESSAGE("Order cancelled."),
-    ORDER_CANCEL_FAILED_MESSAGE("Cannot cancel order. Try again later");
+    ORDER_CANCEL_FAILED_MESSAGE("Cannot cancel order. Try again later"),
+    ACTIVEORDER("You have active order.\n You can cancel it or pay with using the url:\n%s");
 
     private final String message;
 

@@ -1,15 +1,13 @@
 package com.example.statehandler;
 
-import lombok.Getter;
+import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
 import java.util.HashMap;
 import java.util.Map;
 
 @NoArgsConstructor
-@Getter
-@Setter
+@Data
 public class SessionTracker {
     Map<String, Integer> order = new HashMap<>();
     ChatState state = ChatState.MENU;

@@ -6,10 +6,9 @@ import (
 	"log/slog"
 	"os"
 
-	"fastorder/config"
-	"fastorder/controller"
-
-	"github.com/gin-gonic/gin"
+	"fastorder/internal/config"
+	"fastorder/internal/controller"
+	"fastorder/internal/router"
 )
 
 func main() {
@@ -37,9 +36,7 @@ func main() {
 	}
 	defer readPool.Close()
 
-	r := gin.Default()
-	registerRoutes(
-		r,
+	r := router.New(
 		controller.NewMenuController(),
 		controller.NewAddressController(),
 		controller.NewOrderController(),

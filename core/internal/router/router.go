@@ -1,21 +1,22 @@
-package main
+package router
 
 import (
 	"net/http"
 
-	"fastorder/controller"
+	"fastorder/internal/controller"
 
 	"github.com/gin-gonic/gin"
 )
 
-func registerRoutes(
-	r *gin.Engine,
+func New(
 	menu *controller.MenuController,
 	address *controller.AddressController,
 	order *controller.OrderController,
 	report *controller.ReportController,
 	payment *controller.PaymentController,
-) {
+) *gin.Engine {
+	r := gin.Default()
+
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
@@ -28,4 +29,6 @@ func registerRoutes(
 	v1.DELETE("/orders/:id", order.Cancel)
 	v1.GET("/report", report.Get)
 	v1.POST("/payments/webhook", payment.Webhook)
+
+	return r
 }

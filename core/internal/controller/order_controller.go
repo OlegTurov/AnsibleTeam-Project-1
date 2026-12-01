@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"fastorder/dto"
+	"fastorder/internal/dto"
 
 	"github.com/gin-gonic/gin"
 )

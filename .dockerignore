@@ -30,3 +30,7 @@ core/fastorder
 
 # Local exports
 ChatExport_*/
+
+# Air
+core/.air.toml
+core/tmp/

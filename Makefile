@@ -1,5 +1,6 @@
-.PHONY: up up-core up-db build down down-core restart clean logs logs-core logs-db docs
+.PHONY: up up-core up-db build down down-core restart clean logs logs-core logs-db docs dev-core-air dev-core
 
+# Docker Compose
 up:
 	docker compose up -d
 
@@ -34,3 +35,10 @@ logs-db:
 
 docs:
 	PIZZA_BOT_TOKEN=swagger-only docker compose up -d swagger-ui
+
+# Local
+dev-core-air:
+	cd core && air
+
+dev-core:
+	cd core && go run .

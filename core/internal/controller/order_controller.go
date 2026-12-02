@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"fastorder/internal/dto"
+	"fastorder/internal/entity"
 
 	"github.com/gin-gonic/gin"
 )
@@ -25,7 +26,7 @@ func (oc *OrderController) Create(c *gin.Context) {
 
 	c.JSON(http.StatusCreated, dto.CreateOrderResponse{
 		OrderID:    1,
-		Status:     dto.OrderStatusAwaitingPayment,
+		Status:     entity.OrderStatusLinkReady,
 		Total:      1747,
 		PaymentURL: "http://payment-stub/pay/1",
 	})
@@ -36,14 +37,10 @@ func (oc *OrderController) List(c *gin.Context) {
 		Orders: []dto.Order{
 			{
 				OrderID:   1,
-				Status:    dto.OrderStatusPaid,
+				Status:    entity.OrderStatusCompleted,
 				CreatedAt: time.Date(2026, 12, 10, 12, 34, 56, 0, time.UTC),
 				Address:   "Kremlevskaya, 18",
-				Positions: []dto.OrderItem{
-					{Name: "Margherita", Quantity: 2, Price: 549},
-					{Name: "Pepperoni", Quantity: 1, Price: 649},
-				},
-				Total: 1747,
+				Total:     1747,
 			},
 		},
 	})

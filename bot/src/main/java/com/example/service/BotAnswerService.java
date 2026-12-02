@@ -3,6 +3,7 @@ package com.example.service;
 
 import com.example.formatter.KeyboardFormatter;
 import com.example.messages.ResponseMessage;
+import com.example.statehandler.ChatState;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -27,6 +28,7 @@ public class BotAnswerService {
     private final KeyboardFormatter formatter;
     private final TelegramClient telegramClient;
     private final DatabaseService databaseService;
+    private final RedisSessionService redisSessionService;
 
     private final Logger logger = LoggerFactory.getLogger(BotAnswerService.class);
 
@@ -213,6 +215,15 @@ public class BotAnswerService {
         );
     }
 
+    public void confirmOrder(Long chatId, String bill) {
+        SessionTracker session = redisSessionService.getSession(chatId);
+        CompletableFuture.runAsync(() -> {
+            createOrder(chatId, session.getMenuId(), bill);
+            session.setState(ChatState.MENU);
+            redisSessionService.saveSession(chatId, session);
+        });
+    }
+
     private void editMessage(
             Long chatId,
             int menuId,
@@ -233,6 +244,12 @@ public class BotAnswerService {
         try {
             telegramClient.execute(editMessage);
         } catch (TelegramApiException e) {
+            if (e.getMessage() != null &&
+                    e.getMessage().contains("message is not modified")) {
+                logger.debug("Telegram message already contains requested content");
+                return;
+            }
+
             logger.error("Cannot edit Telegram message", e);
         }
     }

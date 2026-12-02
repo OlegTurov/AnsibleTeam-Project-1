@@ -1,4 +1,6 @@
-.PHONY: up up-core up-db build down down-core restart clean logs logs-core logs-db docs dev-core-air dev-core
+.PHONY: up up-core up-payment-stub up-db build down down-core down-payment-stub \
+		restart clean logs logs-core logs-payment-stub logs-db docs \
+		dev-core-air dev-core dev-payment-stub
 
 # Docker Compose
 up:
@@ -6,6 +8,9 @@ up:
 
 up-core:
 	docker compose up -d --build core
+
+up-payment-stub:
+	docker compose up -d --build payment-stub
 
 up-db:
 	docker compose up -d --build postgres db-migrate
@@ -19,6 +24,9 @@ down:
 down-core:
 	docker compose down core
 
+down-payment-stub:
+	docker compose down payment-stub
+
 restart: down up
 
 clean:
@@ -29,6 +37,9 @@ logs:
 
 logs-core:
 	docker compose logs -f core
+
+logs-payment-stub:
+	docker compose logs -f payment-stub
 
 logs-db:
 	docker compose logs -f postgres
@@ -42,3 +53,6 @@ dev-core-air:
 
 dev-core:
 	cd core && go run .
+
+dev-payment-stub:
+	cd payment-stub && go run .

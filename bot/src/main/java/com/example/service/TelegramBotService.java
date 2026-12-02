@@ -1,13 +1,14 @@
+
 package com.example.service;
 
 import com.example.mapper.OrderMapper;
 import com.example.config.BotConfig;
 import com.example.exception.NotQuantityMessageException;
+import com.example.messages.ResponseMessage;
 import com.example.request.OrderRequest;
 import com.example.statehandler.ChatState;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.log4j.Log4j2;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -23,16 +24,17 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
-@Log4j2
 @RequiredArgsConstructor
-public class TelegramBotService implements SpringLongPollingBot, LongPollingSingleThreadUpdateConsumer {
+public class TelegramBotService implements SpringLongPollingBot,
+        LongPollingSingleThreadUpdateConsumer {
 
     private final BotConfig botConfig;
     private final DatabaseService databaseService;
-    private final Logger logger = LoggerFactory.getLogger(TelegramBotService.class);
-    private final Map<Long, SessionTracker> sessions = new ConcurrentHashMap<>();
     private final BotAnswerService botAnswerService;
     private final OrderMapper orderMapper;
+    private final RedisSessionService redisSessionService;
+
+    private final Logger logger = LoggerFactory.getLogger(TelegramBotService.class);
 
     @Override
     public String getBotToken() {
@@ -46,180 +48,308 @@ public class TelegramBotService implements SpringLongPollingBot, LongPollingSing
 
     @Override
     public void consume(Update update) {
-        boolean isCallback;
         try {
-            Long chatId;
-            if (update.getMessage() == null) {
-                chatId = update.getCallbackQuery().getMessage().getChatId();
-                isCallback = true;
-            } else {
-                chatId = update.getMessage().getChatId();
-                isCallback = false;
-            }
-            if (sessions.containsKey(chatId)) {
-                    if (update.hasMessage() && update.getMessage().hasText()) {
-                        processMessage(update, chatId);
-                    } else if (update.hasCallbackQuery()) {
-                        processCallback(update, chatId);
-                    }
-            } else {
-                SessionTracker sessionTracker = new SessionTracker();
-                sessions.put(chatId, sessionTracker);
-
-                Message message = botAnswerService.createAndGetNewMain(chatId);
-
-                int messageId;
-                if (isCallback) {
-                    messageId = update.getCallbackQuery().getMessage().getMessageId();
-                } else {
-                    messageId = update.getMessage().getMessageId();
-                }
-
-                sessionTracker.setMenuId(message.getMessageId());
-
-                botAnswerService.deleteMessage(chatId, messageId);
+            if (update.hasCallbackQuery()) {
+                Long chatId = update.getCallbackQuery().getMessage().getChatId();
+                processUpdate(update, chatId);
+            } else if (update.hasMessage()) {
+                Long chatId = update.getMessage().getChatId();
+                processUpdate(update, chatId);
             }
         } catch (TelegramApiException e) {
-            logger.warn(e.getMessage());
+            logger.error("Telegram API error", e);
         } catch (NotQuantityMessageException e) {
             logger.info("User wrote bad message");
         } catch (Exception e) {
-            logger.error(e.getMessage());
+            logger.error("Error processing update", e);
         }
-
     }
 
-    private void processCallback(Update update, Long chatId) throws TelegramApiException {
+    private void processUpdate(Update update, Long chatId) throws TelegramApiException {
+
+        SessionTracker session = redisSessionService.getSession(chatId);
+        logger.info("Received session from redis {}", session);
+
+        if (session == null) {
+            logger.info("Session {} is empty", chatId);
+            initializeSession(chatId, update);
+            return;
+        }
+
+        if (ChatState.ACTIVEORDER.equals(session.getState())) {
+            processActiveOrder(chatId, session.getMenuId(), session.getUrl());
+        }
+
+        if (update.hasCallbackQuery()) {
+            processCallback(update, chatId, session);
+        } else if (update.getMessage().hasText()) {
+            processMessage(update, chatId, session);
+        }
+        redisSessionService.saveSession(chatId, session);
+    }
+
+    private void initializeSession(Long chatId, Update update) throws TelegramApiException {
+        SessionTracker session = new SessionTracker();
+
+        Message message = botAnswerService.createAndGetNewMain(chatId);
+        session.setMenuId(message.getMessageId());
+
+        int messageId = update.hasCallbackQuery()
+                ? update.getCallbackQuery().getMessage().getMessageId()
+                : update.getMessage().getMessageId();
+
+        botAnswerService.deleteMessage(chatId, messageId);
+    }
+
+    private void processCallback(Update update, Long chatId, SessionTracker session) {
+
         CallbackQuery callbackQuery = update.getCallbackQuery();
         String callbackData = callbackQuery.getData();
+
         logger.info("User {} pressed {}", chatId, callbackData);
-        int messageId = callbackQuery.getMessage().getMessageId();
-        SessionTracker session = sessions.get(chatId);
+
+        int menuId = callbackQuery.getMessage().getMessageId();
+
         switch (callbackData) {
             case "MENU" -> {
-                botAnswerService.createMenu(chatId, messageId, session.getOrder());
+                botAnswerService.createMenu(chatId, menuId, session.getOrder());
                 session.setState(ChatState.MENU);
             }
+
+            case "ORDERS" -> botAnswerService.createOrders(chatId, menuId);
 
             case "MENU-EXIT" -> {
-                session.setState(ChatState.MENU);
                 session.getOrder().remove(session.getLastProduct());
                 session.setLastProduct(null);
-                botAnswerService.createMenu(chatId, messageId, session.getOrder());
+                session.setState(ChatState.MENU);
+
+                botAnswerService.createMenu(chatId, menuId, session.getOrder());
             }
 
-            case "MAIN-EXIT" -> {
-                botAnswerService.createMain(chatId, messageId);
-            }
+            case "MAIN-EXIT" -> botAnswerService.createMain(chatId, menuId);
 
             case "ORDER", "ORDER-EXIT" -> {
-                botAnswerService.createOrder(chatId, messageId, session.getOrder());
+                botAnswerService.createOrder(chatId, menuId, session.getOrder());
                 session.setState(ChatState.MENU);
             }
 
             case "RESTAURANTS" -> {
-                botAnswerService.createRestaurantsList(chatId, messageId, session.getAddress());
+                botAnswerService.createRestaurantsList(
+                        chatId,
+                        menuId,
+                        session.getAddress()
+                );
                 session.setState(ChatState.ADDRESS);
             }
 
-            case "CLEAR" -> {
-                if (ChatState.PAYMENTLINK.equals(session.getState())) {
-                    databaseService.cancelOrder(chatId)
-                            .doOnSuccess(unused -> {
-                                session.getOrder().clear();
-                                botAnswerService.createCancelOrder(chatId, messageId, false);
-                                session.setState(ChatState.MENU);
-                            })
-                            .doOnError(error -> {
-                                logger.error("Deleting order {} failed", chatId);
-                                botAnswerService.createCancelOrder(chatId, messageId, true);
-                            })
-                            .subscribe();
+            case "CLEAR" -> clearOrder(chatId, menuId, session);
 
-                } else {
-                    session.getOrder().clear();
-                    botAnswerService.createClearedOrder(chatId, messageId);
-                }
-            }
+            case "PAYMENT" -> processPayment(chatId, menuId, session);
 
-            case "PAYMENT" -> {
-                //TODO: доделать выбор ресторана и проверку
-                if (session.getAddress() == null) {
-                    botAnswerService.createRestaurantNotChose(chatId, messageId);
-                }
-                OrderRequest orderRequest = orderMapper.toRequest(10, session, databaseService.getMenu());
-                databaseService.sendOrder(orderRequest)
-                        .subscribe(
-                                url -> {
-                                    botAnswerService.createPaymentMenu(chatId, messageId, url.link(), false);
-                                },
-                                error -> {
-                                    botAnswerService.createPaymentMenu(chatId, messageId, "", true);
-                                    logger.error("Failed to send order");
-                                }
+            default -> processAdditionalCallback(callbackData, chatId, menuId, session);
+        }
+    }
+
+    private void clearOrder(
+            Long chatId,
+            int menuId,
+            SessionTracker session
+    ) {
+        if (ChatState.ACTIVEORDER.equals(session.getState())) {
+            databaseService.cancelOrder(chatId)
+                    .thenRun(() -> {
+                        session.getOrder().clear();
+                        session.setState(ChatState.MENU);
+                        botAnswerService.createCancelOrder(
+                                chatId,
+                                menuId,
+                                false
+                        );
+                    })
+                    .exceptionally(error -> {
+                        logger.error("Deleting order {} failed", chatId, error);
+
+                        botAnswerService.createCancelOrder(
+                                chatId,
+                                menuId,
+                                true
                         );
 
-            }
+                        return null;
+                    });
 
-            default -> {
-                if (ChatState.QUANTITY.equals(session.getState())) {
-                    int quantity = Integer.parseInt(callbackData);
-                    String lastProduct = session.getLastProduct();
-                    session.getOrder().put(lastProduct, quantity);
-
-                    botAnswerService.createAddedPizzaMenu(chatId, messageId, quantity, session);
-
-                    session.setState(ChatState.MENU);
-                    //TODO: нужно продумать логику обработки id
-                } else if (callbackData.startsWith("ADDRESS_")) {
-                    String address = callbackData.substring("ADDRESS_".length());
-                    session.setAddress(address);
-                    botAnswerService.createRestaurantsList(chatId, messageId, session.getAddress());
-                } else if (callbackData.startsWith("PRODUCT_")) {
-                    String productName = callbackData.substring("PRODUCT_".length());
-
-                    session.getOrder().put(productName, 0);
-                    session.setLastProduct(productName);
-                    session.setState(ChatState.QUANTITY);
-
-                    botAnswerService.createQuantityMenu(chatId, messageId);
-                }
-            }
+            return;
         }
 
+        if (session.getOrder().isEmpty()) {
+            botAnswerService.createOrder(chatId, menuId, ResponseMessage.ORDER_EMPTY_MESSAGE.getMessage());
+        } else {
+            session.getOrder().clear();
+            botAnswerService.createOrder(chatId, menuId, ResponseMessage.CLEAR_ORDER_MESSAGE.getMessage());
+        }
     }
 
-    private void processMessage(Update update, Long chatId) throws TelegramApiException, NotQuantityMessageException {
+    private void processPayment(
+            Long chatId,
+            int menuId,
+            SessionTracker session
+    ) {
+        if (session.getAddress() == null) {
+            botAnswerService.createRestaurantNotChose(chatId, menuId);
+            return;
+        }
+
+        if (session.getOrder().isEmpty()) {
+            botAnswerService.createOrder(chatId, menuId, ResponseMessage.ORDER_EMPTY_MESSAGE.getMessage());
+            return;
+        }
+
+        OrderRequest orderRequest = orderMapper.toRequest(session);
+
+        databaseService.sendOrder(orderRequest, chatId)
+                .thenAccept(response -> {
+                    logger.info("Order success for user {}", chatId);
+
+                    session.setState(ChatState.ACTIVEORDER);
+
+                    botAnswerService.createPaymentMenu(
+                            chatId,
+                            menuId,
+                            response.url(),
+                            false
+                    );
+                })
+                .exceptionally(error -> {
+                    logger.error("Failed to send order", error);
+
+                    botAnswerService.createPaymentMenu(
+                            chatId,
+                            menuId,
+                            "",
+                            true
+                    );
+
+                    return null;
+                });
+    }
+
+    private void processActiveOrder(Long chatId, int menuId, String url) {
+        botAnswerService.createOrder(chatId, menuId, ResponseMessage.ACTIVEORDER.getMessage().formatted(url));
+    }
+
+    private void processAdditionalCallback(
+            String callbackData,
+            Long chatId,
+            int menuId,
+            SessionTracker session
+    ) {
+
+        if (ChatState.QUANTITY.equals(session.getState())) {
+            int quantity = Integer.parseInt(callbackData);
+            updateQuantity(chatId, menuId, quantity, session);
+
+        } else if (callbackData.startsWith("ADDRESS_")) {
+            String address = callbackData.substring("ADDRESS_".length());
+
+            session.setAddress(address);
+            botAnswerService.createRestaurantsList(
+                    chatId,
+                    menuId,
+                    session.getAddress()
+            );
+
+
+        } else if (callbackData.startsWith("PRODUCT_")) {
+            String productName = callbackData.substring("PRODUCT_".length());
+
+            logger.info("User {} choose {}", chatId, productName);
+
+            session.getOrder().put(productName, 0);
+            session.setLastProduct(productName);
+            session.setState(ChatState.QUANTITY);
+
+            botAnswerService.createQuantityMenu(chatId, menuId);
+        }
+    }
+
+    private void updateQuantity(
+            Long chatId,
+            int menuId,
+            int quantity,
+            SessionTracker session
+    ) {
+        String product = session.getLastProduct();
+
+        if (quantity == 0) {
+            session.getOrder().remove(product);
+
+            botAnswerService.createDeletedPizzaMenu(
+                    chatId,
+                    menuId,
+                    session
+            );
+        } else {
+            session.getOrder().put(product, quantity);
+
+            botAnswerService.createAddedPizzaMenu(
+                    chatId,
+                    menuId,
+                    quantity,
+                    session
+            );
+        }
+
+        logger.info(
+                "User {} choose {} with quantity {}",
+                chatId,
+                product,
+                quantity
+        );
+
+        logger.info("User {} current order {}", chatId, session.getOrder());
+
+        session.setState(ChatState.MENU);
+    }
+
+    private void processMessage(Update update, Long chatId, SessionTracker session)
+            throws TelegramApiException, NotQuantityMessageException {
+
         String text = update.getMessage().getText();
+
         logger.info("User {} writes {}", chatId, text);
 
-        SessionTracker session = sessions.get(chatId);
-        if (ChatState.QUANTITY.equals(session.getState())) {
-            int messageId = session.getMenuId();
-            try {
-                int quantity = Integer.parseInt(text);
-                if (-1 < quantity && quantity < 21) {
+        if (!ChatState.QUANTITY.equals(session.getState())) {
+            botAnswerService.deleteMessage(
+                    chatId,
+                    update.getMessage().getMessageId()
+            );
 
-                    botAnswerService.deleteMessage(chatId, update.getMessage().getMessageId());
-                    if (quantity != 0) {
-                        session.getOrder().put(session.getLastProduct(), quantity);
-                        botAnswerService.createAddedPizzaMenu(chatId, messageId, quantity, session);
-                    } else {
-                        session.getOrder().remove(session.getLastProduct());
-                        botAnswerService.createDeletedPizzaMenu(chatId, messageId, session);
-                    }
-                    session.setState(ChatState.MENU);
-                } else {
-                    throw new NumberFormatException();
-                }
-            } catch (NumberFormatException exception) {
-                botAnswerService.createBadQuantityMenu(chatId, messageId);
-                botAnswerService.deleteMessage(chatId, update.getMessage().getMessageId());
-            }
-        } else {
-            botAnswerService.deleteMessage(chatId, update.getMessage().getMessageId());
             throw new NotQuantityMessageException();
         }
+
+        int menuId = session.getMenuId();
+
+        try {
+            int quantity = Integer.parseInt(text);
+
+            if (quantity < 0 || quantity > 20) {
+                throw new NumberFormatException();
+            }
+
+            botAnswerService.deleteMessage(
+                    chatId,
+                    update.getMessage().getMessageId()
+            );
+
+            updateQuantity(chatId, menuId, quantity, session);
+
+        } catch (NumberFormatException exception) {
+            botAnswerService.createBadQuantityMenu(chatId, menuId);
+
+            botAnswerService.deleteMessage(
+                    chatId,
+                    update.getMessage().getMessageId()
+            );
+        }
     }
-    
 }

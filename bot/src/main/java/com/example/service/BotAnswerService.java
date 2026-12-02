@@ -1,8 +1,8 @@
+
 package com.example.service;
 
+import com.example.formatter.KeyboardFormatter;
 import com.example.messages.ResponseMessage;
-import com.example.response.MenuResponse;
-import com.example.response.RestaurantsResponse;
 import com.example.statehandler.SessionTracker;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -11,11 +11,14 @@ import org.springframework.stereotype.Service;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.DeleteMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +27,7 @@ public class BotAnswerService {
     private final KeyboardFormatter formatter;
     private final TelegramClient telegramClient;
     private final DatabaseService databaseService;
+
     private final Logger logger = LoggerFactory.getLogger(BotAnswerService.class);
 
     public Message createAndGetNewMain(Long chatId) throws TelegramApiException {
@@ -32,170 +36,216 @@ public class BotAnswerService {
                 .text(ResponseMessage.NEW_MAIN_MESSAGE.getMessage())
                 .replyMarkup(formatter.createMainKeyboard())
                 .build();
+
         return telegramClient.execute(sendMessage);
     }
 
-    public void createMain(Long chatId, int messageId) throws TelegramApiException {
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.MAIN_MESSAGE.getMessage())
-                .replyMarkup(formatter.createMainKeyboard())
-                .build();
-        telegramClient.execute(editMessage);
+    public void createMain(Long chatId, int menuId) {
+        editMessage(
+                chatId,
+                menuId,
+                ResponseMessage.MAIN_MESSAGE.getMessage(),
+                formatter.createMainKeyboard()
+        );
     }
 
-    public void createMenu(Long chatId, int messageId, Map<String, Integer> positions) throws TelegramApiException {
-        MenuResponse menu = databaseService.getMenu();
-
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.CHOOSE_PIZZA_MESSAGE.getMessage().formatted(formatter.printCurrentOrder(positions)))
-                .replyMarkup(formatter.createMenuKeyboard(menu))
-                .build();
-        telegramClient.execute(editMessage);
+    public void createMenu(Long chatId, int menuId, Map<String, Integer> positions) {
+        handleAsync(
+                databaseService.getCompletableFeatureMenu(),
+                menu -> editMessage(
+                        chatId,
+                        menuId,
+                        ResponseMessage.CHOOSE_PIZZA_MESSAGE.getMessage()
+                                .formatted(formatter.printCurrentOrder(positions)),
+                        formatter.createMenuKeyboard(menu)
+                ),
+                "Cannot send menu"
+        );
     }
 
-    public void deleteMessage(Long chatId, int messageId) throws TelegramApiException {
+    public void deleteMessage(Long chatId, int menuId) throws TelegramApiException {
         DeleteMessage deleteMessage = DeleteMessage.builder()
-                .messageId(messageId)
                 .chatId(chatId)
+                .messageId(menuId)
                 .build();
 
         telegramClient.execute(deleteMessage);
     }
 
-    public void createOrder(Long chatId, int messageId, Map<String, Integer> positions) throws TelegramApiException {
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.ORDER_MESSAGE.getMessage().formatted(formatter.printCurrentOrder(positions)))
-                .replyMarkup(formatter.createOrderKeyboard())
-                .build();
-        telegramClient.execute(editMessage);
+    public void createRestaurantNotChose(Long chatId, int menuId) {
+        createRestaurantsList(chatId, menuId, null);
+    }
+
+    public void createRestaurantsList(Long chatId, int menuId, String address) {
+        String message = address == null
+                ? ResponseMessage.RESTAURANT_NOT_CHOSE_MESSAGE.getMessage()
+                : "You chose %s.".formatted(address.split("_")[0]);
+
+        handleAsync(
+                databaseService.getCompletableFeatureRestaurants(),
+                restaurants -> editMessage(
+                        chatId,
+                        menuId,
+                        message,
+                        formatter.createRestaurantsKeyboard(restaurants)
+                ),
+                "Cannot send addresses"
+        );
+    }
+
+    public void createOrder(Long chatId, int menuId, Map<String, Integer> positions) {
+        editMessage(
+                chatId,
+                menuId,
+                ResponseMessage.ORDER_MESSAGE.getMessage()
+                        .formatted(formatter.printCurrentOrder(positions)),
+                formatter.createOrderKeyboard()
+        );
+    }
+
+    public void createOrder(Long chatId, int menuId, String message) {
+        editMessage(
+                chatId,
+                menuId,
+                message,
+                formatter.createOrderKeyboard()
+        );
     }
 
 
-    public void createRestaurantNotChose(Long chatId, int messageId) throws TelegramApiException {
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.RESTAURANT_NOT_CHOSE_MESSAGE.getMessage())
-                .replyMarkup(formatter.createOrderKeyboard())
-                .build();
-        telegramClient.execute(editMessage);
+    public void createCancelOrder(Long chatId, int menuId, boolean fail) {
+        String message = fail
+                ? ResponseMessage.ORDER_CANCEL_FAILED_MESSAGE.getMessage()
+                : ResponseMessage.ORDER_CANCEL_MESSAGE.getMessage();
+
+        editMessage(
+                chatId,
+                menuId,
+                message,
+                formatter.createOrderKeyboard()
+        );
     }
 
-    public void createRestaurantsList(Long chatId, int messageId, String address) throws TelegramApiException {
-        RestaurantsResponse restaurantsResponse = databaseService.getRestaurants();
-        String message;
-        if (address == null) {
-            message = ResponseMessage.RESTAURANT_NOT_CHOSE_MESSAGE.getMessage();
-        } else {
-            message = "You chose %s.".formatted(address.split("_")[0]);
-        }
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(message)
-                .replyMarkup(formatter.createRestaurantsKeyboard(restaurantsResponse))
-                .build();
-        telegramClient.execute(editMessage);
+    public void createAddedPizzaMenu(
+            Long chatId,
+            int menuId,
+            int quantity,
+            SessionTracker session
+    ) {
+        String message = ResponseMessage.ADDED_PIZZA_MESSAGE.getMessage()
+                .formatted(
+                        session.getLastProduct().split("_")[0],
+                        quantity,
+                        formatter.printCurrentOrder(session.getOrder())
+                );
+
+        updatePizzaMenu(chatId, menuId, message);
     }
 
-    public void createClearedOrder(Long chatId, int messageId) throws TelegramApiException {
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.CLEAR_ORDER_MESSAGE.getMessage())
-                .replyMarkup(formatter.createOrderKeyboard())
-                .build();
-        telegramClient.execute(editMessage);
+    public void createDeletedPizzaMenu(
+            Long chatId,
+            int menuId,
+            SessionTracker session
+    ) {
+        String message = ResponseMessage.DELETED_PIZZA_MESSAGE.getMessage()
+                .formatted(
+                        session.getLastProduct().split("_")[0],
+                        formatter.printCurrentOrder(session.getOrder())
+                );
+
+        updatePizzaMenu(chatId, menuId, message);
     }
 
-    public void createCancelOrder(Long chatId, int messageId, boolean fail) {
-        String message;
-        if (fail) {
-            message = ResponseMessage.ORDER_CANCEL_FAILED_MESSAGE.getMessage();
-        } else {
-            message = ResponseMessage.ORDER_CANCEL_MESSAGE.getMessage();
-        }
+    private void updatePizzaMenu(Long chatId, int menuId, String message) {
+        handleAsync(
+                databaseService.getCompletableFeatureMenu(),
+                menu -> editMessage(
+                        chatId,
+                        menuId,
+                        message,
+                        formatter.createMenuKeyboard(menu)
+                ),
+                "Cannot send menu"
+        );
+    }
+
+    public void createQuantityMenu(Long chatId, int menuId) {
+        editMessage(
+                chatId,
+                menuId,
+                ResponseMessage.QUANTITY_MESSAGE.getMessage(),
+                formatter.createQuantityKeyboard()
+        );
+    }
+
+    public void createBadQuantityMenu(Long chatId, int menuId) {
+        editMessage(
+                chatId,
+                menuId,
+                ResponseMessage.BAD_QUANTITY_MESSAGE.getMessage(),
+                formatter.createQuantityKeyboard()
+        );
+    }
+
+    public void createPaymentMenu(Long chatId, int menuId, String link, boolean fail) {
+        String message = fail
+                ? ResponseMessage.PAYMENT_FAILED_MESSAGE.getMessage()
+                : ResponseMessage.PAYMENT_SUCCESS_MESSAGE.getMessage().formatted(link);
+
+        editMessage(
+                chatId,
+                menuId,
+                message,
+                formatter.createOrderKeyboard()
+        );
+    }
+
+    public void createOrders(Long chatId, int menuId) {
+        handleAsync(
+                databaseService.getCompletableFeatureOrders(chatId),
+                orders -> editMessage(
+                        chatId,
+                        menuId,
+                        formatter.printOrders(orders),
+                        formatter.createMainKeyboard()
+                ),
+                "Cannot send orders"
+        );
+    }
+
+    private void editMessage(
+            Long chatId,
+            int menuId,
+            String text,
+            InlineKeyboardMarkup keyboard
+    ) {
         EditMessageText editMessage = EditMessageText.builder()
                 .chatId(chatId)
-                .messageId(messageId)
-                .text(message)
-                .replyMarkup(formatter.createOrderKeyboard())
+                .messageId(menuId)
+                .text(text)
+                .replyMarkup(keyboard)
                 .build();
+
+        executeSafely(editMessage);
+    }
+
+    private void executeSafely(EditMessageText editMessage) {
         try {
             telegramClient.execute(editMessage);
         } catch (TelegramApiException e) {
-            logger.error("Cannot update message after fail");
+            logger.error("Cannot edit Telegram message", e);
         }
     }
 
-    public void createAddedPizzaMenu(Long chatId, int messageId, int quantity, SessionTracker session)
-            throws TelegramApiException {
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.ADDED_PIZZA_MESSAGE.getMessage()
-                        .formatted(session.getLastProduct().split("_")[0], quantity,
-                                formatter.printCurrentOrder(session.getOrder())))
-                .replyMarkup(formatter.createMenuKeyboard(databaseService.getMenu()))
-                .build();
-        telegramClient.execute(editMessage);
-    }
-
-    public void createDeletedPizzaMenu(Long chatId, int messageId, SessionTracker session) throws TelegramApiException {
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.DELETED_PIZZA_MESSAGE.getMessage()
-                        .formatted(session.getLastProduct(), formatter.printCurrentOrder(session.getOrder()))
-                )
-                .replyMarkup(formatter.createMenuKeyboard(databaseService.getMenu()))
-                .build();
-        telegramClient.execute(editMessage);
-    }
-
-    public void createQuantityMenu(Long chatId, int messageId) throws TelegramApiException {
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.QUANTITY_MESSAGE.getMessage())
-                .replyMarkup(formatter.createQuantityKeyboard())
-                .build();
-        telegramClient.execute(editMessage);
-    }
-
-    public void createBadQuantityMenu(Long chatId, int messageId) throws TelegramApiException {
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(ResponseMessage.BAD_QUANTITY_MESSAGE.getMessage())
-                .replyMarkup(formatter.createQuantityKeyboard())
-                .build();
-        telegramClient.execute(editMessage);
-    }
-
-    public void createPaymentMenu(Long chatId, int messageId, String link, boolean fail) {
-        String message;
-        if (fail) {
-            message = ResponseMessage.PAYMENT_FAILED_MESSAGE.getMessage();
-        } else {
-            message = ResponseMessage.PAYMENT_SUCCESS_MESSAGE.getMessage().formatted(link);
-        }
-        EditMessageText editMessage = EditMessageText.builder()
-                .chatId(chatId)
-                .messageId(messageId)
-                .text(message)
-                .replyMarkup(formatter.createOrderKeyboard())
-                .build();
-        try {
-            telegramClient.execute(editMessage);
-        } catch (TelegramApiException e) {
-            logger.error("Cannot update message after fail");
-        }
+    private <T> void handleAsync(
+            CompletableFuture<T> future,
+            Consumer<T> action,
+            String errorMessage
+    ) {
+        future.thenAccept(action)
+                .exceptionally(error -> {
+                    logger.error(errorMessage, error);
+                    return null;
+                });
     }
 }

@@ -69,9 +69,20 @@ services:
     restart: unless-stopped
     depends_on:
       - core
+      - redis
     environment:
-      PIZZA_BOT_TOKEN: ${PIZZA_BOT_TOKEN:?Set PIZZA_BOT_TOKEN in the environment or .env file}
-      CORE_SERVICE_URL: http://core:8080
+      PIZZA_BOT_TOKEN: ${PIZZA_BOT_TOKEN}
+      CORE_SERVICE_URL: http://core:8080/v1
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+  redis:
+    image: redis:7-alpine
+    container_name: fastorder-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
 
   swagger-ui:
     image: swaggerapi/swagger-ui:v5.36.0
@@ -84,3 +95,4 @@ services:
 
 volumes:
   pgdata:
+  redis_data:

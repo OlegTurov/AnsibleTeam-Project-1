@@ -2,4 +2,9 @@ bot:
   token: ${PIZZA_BOT_TOKEN}
 service:
   go:
-    url: ${CORE_SERVICE_URL:http://localhost:8081}
+    url: ${CORE_SERVICE_URL:http://localhost:8081/v1}
+spring:
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST}
+      port: ${SPRING_DATA_REDIS_PORT}

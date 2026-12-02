@@ -13,12 +13,12 @@ import java.util.Map;
 @Component
 public class OrderMapper {
 
-    public OrderRequest toRequest(int restaurantId, SessionTracker session, MenuResponse menu) {
+    public OrderRequest toRequest(SessionTracker session) {
         Map<String, Integer> order = session.getOrder();
         List<PositionRequest> positionRequests = new ArrayList<>();
         for (Map.Entry<String, Integer> entry : order.entrySet()) {
-            positionRequests.add(new PositionRequest(menu.getPositionIdByName(entry.getKey()), entry.getValue()));
+            positionRequests.add(new PositionRequest(Integer.parseInt(entry.getKey().split("_")[1]), entry.getValue()));
         }
-        return new OrderRequest(restaurantId, positionRequests);
+        return new OrderRequest(Integer.parseInt(session.getAddress().split("_")[1]), positionRequests);
     }
 }

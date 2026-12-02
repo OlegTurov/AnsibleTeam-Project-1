@@ -41,11 +41,13 @@ func main() {
 	pools := repository.Pools{Write: writePool, Read: readPool}
 
 	addressRepo := repository.NewAddressRepository(pools)
+	menuRepo := repository.NewMenuRepository(pools)
 
 	addressService := service.NewAddressService(addressRepo)
+	menuService := service.NewMenuService(menuRepo)
 
 	r := router.New(
-		controller.NewMenuController(),
+		controller.NewMenuController(menuService),
 		controller.NewAddressController(addressService),
 		controller.NewOrderController(),
 		controller.NewReportController(),

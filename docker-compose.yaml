@@ -53,6 +53,15 @@ services:
       CORE_WRITE_DSN: postgres://app_bot:${BOT_PASSWORD:?Set BOT_PASSWORD in the environment or .env file}@postgres:5432/${POSTGRES_DB:-fastorder}?sslmode=disable
       CORE_READ_DSN: postgres://app_bot:${BOT_PASSWORD:?Set BOT_PASSWORD in the environment or .env file}@postgres:5432/${POSTGRES_DB:-fastorder}?sslmode=disable
 
+  payment-stub:
+    build:
+      context: .
+      dockerfile: docker/payment-stub/Dockerfile
+    restart: unless-stopped
+    environment:
+      PAYMENT_WEBHOOK_URL: http://core:8080/v1/payments/webhook
+      PAYMENT_DELAY_SEC: ${PAYMENT_DELAY_SEC:-15}
+
   bot:
     build:
       context: .

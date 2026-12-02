@@ -10,4 +10,4 @@ from core.order_item oi
 inner join core.menu m on m.menu_id = oi.menu_id
 where item_deleted = false
 and order_id  = $1
-order by item_id asc;
+order by order_item_id asc;

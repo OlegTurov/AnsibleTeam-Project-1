@@ -61,6 +61,7 @@ type CoreOrder struct {
 	OrderUpddt   pgtype.Timestamp
 	OrderDeleted bool
 	OrderDeldt   pgtype.Timestamp
+	PaidAt       pgtype.Timestamp
 }
 
 type CoreOrderItem struct {

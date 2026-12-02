@@ -24,7 +24,13 @@ core/fastorder
 # Secrets
 .env
 .env.*
+/.env
+/.env.*
 **/secrets.yaml
+
+#Air
+core/.air.toml
+core/tmp/
 
 # Local exports
 ChatExport_*/

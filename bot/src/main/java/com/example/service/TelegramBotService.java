@@ -76,10 +76,6 @@ public class TelegramBotService implements SpringLongPollingBot,
             return;
         }
 
-        if (ChatState.ACTIVEORDER.equals(session.getState())) {
-            processActiveOrder(chatId, session.getMenuId(), session.getUrl());
-        }
-
         if (update.hasCallbackQuery()) {
             processCallback(update, chatId, session);
         } else if (update.getMessage().hasText()) {
@@ -109,6 +105,14 @@ public class TelegramBotService implements SpringLongPollingBot,
         logger.info("User {} pressed {}", chatId, callbackData);
 
         int menuId = callbackQuery.getMessage().getMessageId();
+
+        if (ChatState.ACTIVEORDER.equals(session.getState())) {
+            processActiveOrder(chatId, session.getMenuId(), session.getUrl());
+            if ("CANCEL".equals(callbackData)) {
+                clearOrder(chatId, session.getMenuId(), session);
+            }
+            return;
+        }
 
         switch (callbackData) {
             case "MENU" -> {
@@ -156,6 +160,7 @@ public class TelegramBotService implements SpringLongPollingBot,
             SessionTracker session
     ) {
         if (ChatState.ACTIVEORDER.equals(session.getState())) {
+            logger.info("User {} has active order. Trying to cancel.", chatId);
             databaseService.cancelOrder(chatId)
                     .thenRun(() -> {
                         session.getOrder().clear();

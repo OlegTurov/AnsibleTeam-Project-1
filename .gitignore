@@ -28,10 +28,7 @@ Icon?
 Desktop.ini
 
 # Local secrets
-.env.*
 .env
-/.env
-/.env.*
 !.env.example
 
 #Air

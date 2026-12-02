@@ -17,6 +17,7 @@ import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -218,9 +219,8 @@ public class BotAnswerService {
     public void confirmOrder(Long chatId, String bill) {
         SessionTracker session = redisSessionService.getSession(chatId);
         CompletableFuture.runAsync(() -> {
-            createOrder(chatId, session.getMenuId(), bill);
-            session.setState(ChatState.MENU);
-            redisSessionService.saveSession(chatId, session);
+            editMessage(chatId, session.getMenuId(), bill, new InlineKeyboardMarkup(List.of()));
+            redisSessionService.deleteSession(chatId);
         });
     }
 

@@ -12,4 +12,5 @@ where ta.telegram_userid = $1
 and ta.telegram_deleted = false
 and a.account_deleted = false
 and o.order_status = 'completed'
-order by o.order_insdt desc, o.order_id desc;
+order by o.order_insdt desc, o.order_id desc
+limit 5;

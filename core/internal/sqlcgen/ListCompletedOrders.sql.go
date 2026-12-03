@@ -26,6 +26,7 @@ and ta.telegram_deleted = false
 and a.account_deleted = false
 and o.order_status = 'completed'
 order by o.order_insdt desc, o.order_id desc
+limit 5
 `
 
 type ListCompletedOrdersRow struct {

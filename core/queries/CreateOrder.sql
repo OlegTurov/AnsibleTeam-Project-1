@@ -8,6 +8,6 @@ insert into core.orders (
     $1,
     $2,
     'link_ready',
-    $3
+    sqlc.arg(order_total)::bigint
 )
 returning order_id;

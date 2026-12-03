@@ -1,12 +1,12 @@
 -- name: CreateOrderItems :exec
-insert into core.order_item (
+INSERT INTO core.order_item (
     order_id,
     menu_id,
     item_qty,
     item_price
 )
-select
+SELECT
     $1,
-    unnest($2::bigint[]),
-    unnest($3::integer[]),
-    unnest($4::bigint[]);
+    unnest(sqlc.arg(menu_id)::bigint[]),
+    unnest(sqlc.arg(item_qty)::integer[]),
+    unnest(sqlc.arg(item_price)::bigint[]);

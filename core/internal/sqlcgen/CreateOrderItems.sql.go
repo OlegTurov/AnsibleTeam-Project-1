@@ -10,13 +10,13 @@ import (
 )
 
 const createOrderItems = `-- name: CreateOrderItems :exec
-insert into core.order_item (
+INSERT INTO core.order_item (
     order_id,
     menu_id,
     item_qty,
     item_price
 )
-select
+SELECT
     $1,
     unnest($2::bigint[]),
     unnest($3::integer[]),
@@ -24,18 +24,18 @@ select
 `
 
 type CreateOrderItemsParams struct {
-	OrderID int64
-	Column2 []int64
-	Column3 []int32
-	Column4 []int64
+	OrderID   int64
+	MenuID    []int64
+	ItemQty   []int32
+	ItemPrice []int64
 }
 
 func (q *Queries) CreateOrderItems(ctx context.Context, arg CreateOrderItemsParams) error {
 	_, err := q.db.Exec(ctx, createOrderItems,
 		arg.OrderID,
-		arg.Column2,
-		arg.Column3,
-		arg.Column4,
+		arg.MenuID,
+		arg.ItemQty,
+		arg.ItemPrice,
 	)
 	return err
 }

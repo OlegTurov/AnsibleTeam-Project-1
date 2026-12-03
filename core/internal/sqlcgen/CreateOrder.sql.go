@@ -7,8 +7,6 @@ package sqlcgen
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createOrder = `-- name: CreateOrder :one
@@ -21,7 +19,7 @@ insert into core.orders (
     $1,
     $2,
     'link_ready',
-    $3
+    $3::bigint
 )
 returning order_id
 `
@@ -29,7 +27,7 @@ returning order_id
 type CreateOrderParams struct {
 	AccountID  int64
 	AddressID  int64
-	OrderTotal pgtype.Numeric
+	OrderTotal int64
 }
 
 func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (int64, error) {

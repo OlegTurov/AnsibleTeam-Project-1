@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 
+	"fastorder/internal/client"
 	"fastorder/internal/config"
 	"fastorder/internal/controller"
 	"fastorder/internal/repository"
@@ -40,16 +41,20 @@ func main() {
 
 	pools := repository.Pools{Write: writePool, Read: readPool}
 
+	paymentClient := client.NewPaymentClient(cfg.PaymentURL)
+
 	addressRepo := repository.NewAddressRepository(pools)
 	menuRepo := repository.NewMenuRepository(pools)
+	orderRepo := repository.NewOrderRepository(pools)
 
 	addressService := service.NewAddressService(addressRepo)
 	menuService := service.NewMenuService(menuRepo)
+	orderService := service.NewOrderService(orderRepo, menuRepo, paymentClient)
 
 	r := router.New(
 		controller.NewMenuController(menuService),
 		controller.NewAddressController(addressService),
-		controller.NewOrderController(),
+		controller.NewOrderController(orderService),
 		controller.NewReportController(),
 		controller.NewPaymentController(),
 	)

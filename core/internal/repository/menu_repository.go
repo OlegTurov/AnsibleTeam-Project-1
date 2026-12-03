@@ -9,14 +9,12 @@ import (
 )
 
 type MenuRepository struct {
-	read  *sqlcgen.Queries
-	write *sqlcgen.Queries
+	read *sqlcgen.Queries
 }
 
 func NewMenuRepository(pools Pools) *MenuRepository {
 	return &MenuRepository{
-		read:  sqlcgen.New(pools.Read),
-		write: sqlcgen.New(pools.Write),
+		read: sqlcgen.New(pools.Read),
 	}
 }
 

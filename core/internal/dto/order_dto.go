@@ -2,12 +2,6 @@ package dto
 
 import "time"
 
-const (
-	OrderStatusAwaitingPayment = "awaiting_payment"
-	OrderStatusPaid            = "paid"
-	OrderStatusCancelled       = "cancelled"
-)
-
 type CreateOrderRequest struct {
 	AddressID int64      `json:"address_id" binding:"required,gt=0"`
 	Positions []CartItem `json:"positions" binding:"required,min=1,dive"`
@@ -30,16 +24,9 @@ type OrdersResponse struct {
 }
 
 type Order struct {
-	OrderID   int64       `json:"order_id"`
-	Status    string      `json:"status"`
-	CreatedAt time.Time   `json:"created_at"`
-	Address   string      `json:"address"`
-	Positions []OrderItem `json:"positions"`
-	Total     int64       `json:"total"`
-}
-
-type OrderItem struct {
-	Name     string `json:"name"`
-	Quantity int64  `json:"quantity"`
-	Price    int64  `json:"price"`
+	OrderID   int64     `json:"order_id"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	Address   string    `json:"address"`
+	Total     int64     `json:"total"`
 }

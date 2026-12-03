@@ -1,0 +1,94 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"fastorder/internal/entity"
+	"fastorder/internal/sqlcgen"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type OrderRepository struct {
+	write *pgxpool.Pool
+}
+
+func NewOrderRepository(pools Pools) *OrderRepository {
+	return &OrderRepository{
+		write: pools.Write,
+	}
+}
+
+func (r *OrderRepository) Create(ctx context.Context, telegramID int64, order entity.Order) (int64, error) {
+	var orderID int64
+
+	err := pgx.BeginFunc(ctx, r.write, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+
+		accountID, err := getOrCreateAccount(ctx, q, telegramID)
+		if err != nil {
+			return err
+		}
+
+		orderID, err = q.CreateOrder(ctx, sqlcgen.CreateOrderParams{
+			AccountID:  accountID,
+			AddressID:  order.Address.ID,
+			OrderTotal: order.Total,
+		})
+		if err != nil {
+			return fmt.Errorf("create order: %w", err)
+		}
+
+		params := sqlcgen.CreateOrderItemsParams{
+			OrderID:   orderID,
+			MenuID:    make([]int64, 0, len(order.Positions)),
+			ItemQty:   make([]int32, 0, len(order.Positions)),
+			ItemPrice: make([]int64, 0, len(order.Positions)),
+		}
+		for _, item := range order.Positions {
+			params.MenuID = append(params.MenuID, item.MenuItemID)
+			params.ItemQty = append(params.ItemQty, int32(item.Qty))
+			params.ItemPrice = append(params.ItemPrice, item.Price)
+		}
+
+		if err := q.CreateOrderItems(ctx, params); err != nil {
+			return fmt.Errorf("create order items: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+
+	return orderID, nil
+}
+
+func getOrCreateAccount(ctx context.Context, q *sqlcgen.Queries, telegramID int64) (int64, error) {
+	account, err := q.GetAccountByTelegramID(ctx, telegramID)
+	if err == nil {
+		return account.AccountID, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("get account: %w", err)
+	}
+
+	accountID, err := q.CreateAccount(ctx, "tg_"+strconv.FormatInt(telegramID, 10))
+	if err != nil {
+		return 0, fmt.Errorf("create account: %w", err)
+	}
+
+	_, err = q.CreateTelegramAccount(ctx, sqlcgen.CreateTelegramAccountParams{
+		AccountID:      accountID,
+		TelegramUserid: telegramID,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("create telegram account: %w", err)
+	}
+
+	return accountID, nil
+}

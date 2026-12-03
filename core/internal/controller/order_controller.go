@@ -1,34 +1,63 @@
 package controller
 
 import (
+	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
 	"fastorder/internal/dto"
 	"fastorder/internal/entity"
+	"fastorder/internal/service"
 
 	"github.com/gin-gonic/gin"
 )
 
-type OrderController struct{}
+type OrderController struct {
+	service *service.OrderService
+}
 
-func NewOrderController() *OrderController {
-	return &OrderController{}
+func NewOrderController(svc *service.OrderService) *OrderController {
+	return &OrderController{service: svc}
 }
 
 func (oc *OrderController) Create(c *gin.Context) {
+	telegramID, ok := telegramIDFromQuery(c)
+	if !ok {
+		return
+	}
+
 	var req dto.CreateOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
+	items := make([]entity.OrderItem, 0, len(req.Positions))
+	for _, item := range req.Positions {
+		items = append(items, entity.OrderItem{
+			MenuItemID: item.PositionID,
+			Qty:        item.Quantity,
+		})
+	}
+
+	order, payURL, err := oc.service.Create(c.Request.Context(), telegramID, req.AddressID, items)
+	if errors.Is(err, service.ErrInvalidOrder) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		slog.Error("create order", "telegram_id", telegramID, "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+
 	c.JSON(http.StatusCreated, dto.CreateOrderResponse{
-		OrderID:    1,
-		Status:     entity.OrderStatusLinkReady,
-		Total:      1747,
-		PaymentURL: "http://payment-stub/pay/1",
+		OrderID:    order.ID,
+		Status:     order.Status,
+		Total:      order.Total,
+		PaymentURL: payURL,
 	})
 }
 

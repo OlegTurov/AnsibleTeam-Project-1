@@ -12,6 +12,8 @@ type AppConfig struct {
 
 	WriteDSN string
 	ReadDSN  string
+
+	PaymentURL string
 }
 
 func Load() (*AppConfig, error) {
@@ -20,9 +22,10 @@ func Load() (*AppConfig, error) {
 	}
 
 	cfg := &AppConfig{
-		Port:     os.Getenv("CORE_HTTP_PORT"),
-		WriteDSN: os.Getenv("CORE_WRITE_DSN"),
-		ReadDSN:  os.Getenv("CORE_READ_DSN"),
+		Port:       os.Getenv("CORE_HTTP_PORT"),
+		WriteDSN:   os.Getenv("CORE_WRITE_DSN"),
+		ReadDSN:    os.Getenv("CORE_READ_DSN"),
+		PaymentURL: os.Getenv("CORE_PAYMENT_URL"),
 	}
 
 	if cfg.Port == "" {
@@ -33,6 +36,9 @@ func Load() (*AppConfig, error) {
 	}
 	if cfg.ReadDSN == "" {
 		return nil, errors.New("CORE_READ_DSN is not set")
+	}
+	if cfg.PaymentURL == "" {
+		return nil, errors.New("CORE_PAYMENT_URL is not set")
 	}
 
 	return cfg, nil

@@ -9,14 +9,12 @@ import (
 )
 
 type AddressRepository struct {
-	read  *sqlcgen.Queries
-	write *sqlcgen.Queries
+	read *sqlcgen.Queries
 }
 
 func NewAddressRepository(pools Pools) *AddressRepository {
 	return &AddressRepository{
-		read:  sqlcgen.New(pools.Read),
-		write: sqlcgen.New(pools.Write),
+		read: sqlcgen.New(pools.Read),
 	}
 }
 

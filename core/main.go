@@ -42,21 +42,24 @@ func main() {
 	pools := repository.Pools{Write: writePool, Read: readPool}
 
 	paymentClient := client.NewPaymentClient(cfg.PaymentURL)
+	botClient := client.NewBotClient(cfg.BotURL)
 
 	addressRepo := repository.NewAddressRepository(pools)
 	menuRepo := repository.NewMenuRepository(pools)
 	orderRepo := repository.NewOrderRepository(pools)
+	paymentRepo := repository.NewPaymentRepository(pools)
 
 	addressService := service.NewAddressService(addressRepo)
 	menuService := service.NewMenuService(menuRepo)
 	orderService := service.NewOrderService(orderRepo, menuRepo, paymentClient)
+	paymentService := service.NewPaymentService(paymentRepo, botClient)
 
 	r := router.New(
 		controller.NewMenuController(menuService),
 		controller.NewAddressController(addressService),
 		controller.NewOrderController(orderService),
 		controller.NewReportController(),
-		controller.NewPaymentController(),
+		controller.NewPaymentController(paymentService),
 	)
 
 	if err := r.Run(":" + cfg.Port); err != nil {

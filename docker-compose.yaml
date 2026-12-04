@@ -53,6 +53,7 @@ services:
       CORE_WRITE_DSN: postgres://app_bot:${BOT_PASSWORD:?Set BOT_PASSWORD in the environment or .env file}@postgres:5432/${POSTGRES_DB:-fastorder}?sslmode=disable
       CORE_READ_DSN: postgres://app_bot:${BOT_PASSWORD:?Set BOT_PASSWORD in the environment or .env file}@postgres:5432/${POSTGRES_DB:-fastorder}?sslmode=disable
       CORE_PAYMENT_URL: http://payment-stub:8090
+      CORE_BOT_URL: http://bot:8080
 
   payment-stub:
     build:

@@ -14,6 +14,7 @@ type AppConfig struct {
 	ReadDSN  string
 
 	PaymentURL string
+	BotURL     string
 }
 
 func Load() (*AppConfig, error) {
@@ -26,6 +27,7 @@ func Load() (*AppConfig, error) {
 		WriteDSN:   os.Getenv("CORE_WRITE_DSN"),
 		ReadDSN:    os.Getenv("CORE_READ_DSN"),
 		PaymentURL: os.Getenv("CORE_PAYMENT_URL"),
+		BotURL:     os.Getenv("CORE_BOT_URL"),
 	}
 
 	if cfg.Port == "" {
@@ -39,6 +41,9 @@ func Load() (*AppConfig, error) {
 	}
 	if cfg.PaymentURL == "" {
 		return nil, errors.New("CORE_PAYMENT_URL is not set")
+	}
+	if cfg.BotURL == "" {
+		return nil, errors.New("CORE_BOT_URL is not set")
 	}
 
 	return cfg, nil

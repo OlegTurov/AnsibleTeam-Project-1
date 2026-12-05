@@ -68,6 +68,18 @@ func (r *OrderRepository) Create(ctx context.Context, telegramID int64, order en
 	return orderID, nil
 }
 
+func (r *OrderRepository) CancelLast(ctx context.Context, telegramID int64) (bool, error) {
+	_, err := sqlcgen.New(r.write).CancelLastOrder(ctx, telegramID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("cancel last order: %w", err)
+	}
+
+	return true, nil
+}
+
 func getOrCreateAccount(ctx context.Context, q *sqlcgen.Queries, telegramID int64) (int64, error) {
 	account, err := q.GetAccountByTelegramID(ctx, telegramID)
 	if err == nil {

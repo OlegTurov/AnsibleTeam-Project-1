@@ -73,3 +73,7 @@ func (s *OrderService) Create(ctx context.Context, telegramID, addressID int64, 
 
 	return order, s.payment.PayURL(order.ID), nil
 }
+
+func (s *OrderService) CancelLast(ctx context.Context, telegramID int64) (bool, error) {
+	return s.orders.CancelLast(ctx, telegramID)
+}

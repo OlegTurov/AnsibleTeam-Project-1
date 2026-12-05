@@ -26,7 +26,7 @@ func New(
 	v1.GET("/addresses", address.List)
 	v1.POST("/orders", order.Create)
 	v1.GET("/orders", order.List)
-	v1.DELETE("/orders/:id", order.Cancel)
+	v1.DELETE("/orders", order.Cancel)
 	v1.GET("/report", report.Get)
 	v1.POST("/payments/webhook", payment.Webhook)
 

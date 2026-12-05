@@ -1,6 +1,7 @@
 
 package com.example.service;
 
+import com.example.exception.AccessDeniedException;
 import com.example.exception.DeletingOrderException;
 import com.example.request.OrderRequest;
 import com.example.response.*;
@@ -10,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -110,6 +112,20 @@ public class DatabaseService {
                 .retrieve()
                 .bodyToMono(OrdersResponse.class)
                 .doOnError(error -> logger.warn("Cannot get orders", error))
+                .toFuture();
+    }
+
+    public CompletableFuture<ReportResponse> getCompletableFutureReport(Long chatId) {
+        logger.info("User {} getting report", chatId);
+
+        return client.get()
+                .uri("/report?telegram_id={id}", chatId)
+                .retrieve()
+                .onStatus(
+                    status -> status.value() == 403,
+                    response -> Mono.error(new AccessDeniedException(chatId, "report"))
+                )
+                .bodyToMono(ReportResponse.class)
                 .toFuture();
     }
 }

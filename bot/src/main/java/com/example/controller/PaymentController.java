@@ -2,7 +2,10 @@ package com.example.controller;
 
 import com.example.response.ConfirmResponse;
 import com.example.service.BotAnswerService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,10 +15,16 @@ import org.springframework.web.bind.annotation.*;
 public class PaymentController {
 
     private final BotAnswerService botAnswerService;
+    private final Logger logger = LoggerFactory.getLogger(PaymentController.class);
 
     @PostMapping("/confirm")
     @ResponseStatus
-    public ResponseEntity<Void> confirmOrder(@RequestParam Long telegramId, @RequestBody ConfirmResponse response) {
+    public ResponseEntity<Void> confirmOrder(
+            @RequestParam("telegram_id") Long telegramId,
+            @RequestBody ConfirmResponse response,
+            HttpServletRequest request
+    ) {
+        logger.info("Request {} with body {} received", request.getRequestURI(), response);
         try {
             botAnswerService.confirmOrder(telegramId, response.bill());
             return ResponseEntity.ok().build();

@@ -20,9 +20,6 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
 @Service
 @RequiredArgsConstructor
 public class TelegramBotService implements SpringLongPollingBot,
@@ -70,9 +67,10 @@ public class TelegramBotService implements SpringLongPollingBot,
         SessionTracker session = redisSessionService.getSession(chatId);
         logger.info("Received session from redis {}", session);
 
-        if (session == null) {
+        if (session == null || session.getState() == null) {
             logger.info("Session {} is empty", chatId);
             initializeSession(chatId, update);
+            logger.info("Session {} was initialized", chatId);
             return;
         }
 
@@ -94,6 +92,8 @@ public class TelegramBotService implements SpringLongPollingBot,
                 ? update.getCallbackQuery().getMessage().getMessageId()
                 : update.getMessage().getMessageId();
 
+        redisSessionService.saveSession(chatId, session);
+
         botAnswerService.deleteMessage(chatId, messageId);
     }
 
@@ -107,10 +107,10 @@ public class TelegramBotService implements SpringLongPollingBot,
         int menuId = callbackQuery.getMessage().getMessageId();
 
         if (ChatState.ACTIVEORDER.equals(session.getState())) {
-            processActiveOrder(chatId, session.getMenuId(), session.getUrl());
-            if ("CANCEL".equals(callbackData)) {
+            if ("CLEAR".equals(callbackData)) {
                 clearOrder(chatId, session.getMenuId(), session);
             }
+            processActiveOrder(chatId, session.getMenuId(), session.getUrl());
             return;
         }
 
@@ -216,6 +216,11 @@ public class TelegramBotService implements SpringLongPollingBot,
                     logger.info("Order success for user {}", chatId);
 
                     session.setState(ChatState.ACTIVEORDER);
+                    session.setUrl(response.url());
+
+                    logger.info("State for user {} is ACTIVEORDER", chatId);
+
+                    redisSessionService.saveSession(chatId, session);
 
                     botAnswerService.createPaymentMenu(
                             chatId,

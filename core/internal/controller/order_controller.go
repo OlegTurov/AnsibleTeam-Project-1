@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"fastorder/internal/dto"
@@ -76,9 +75,19 @@ func (oc *OrderController) List(c *gin.Context) {
 }
 
 func (oc *OrderController) Cancel(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "order id must be a positive integer"})
+	telegramID, ok := telegramIDFromQuery(c)
+	if !ok {
+		return
+	}
+
+	cancelled, err := oc.service.CancelLast(c.Request.Context(), telegramID)
+	if err != nil {
+		slog.Error("cancel last order", "telegram_id", telegramID, "error", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		return
+	}
+	if !cancelled {
+		c.JSON(http.StatusNotFound, gin.H{"error": "no order to cancel"})
 		return
 	}
 
